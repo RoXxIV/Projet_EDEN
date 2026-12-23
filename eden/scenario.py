@@ -23,6 +23,7 @@ DEFAULT_SCENARIO: dict = {
     "basket_bonus": 4,
     "vision_radius": 6,
     "hearing_radius": 6,
+    "coords": "xy",  # « lettres » : cases notées C4 (colonne en lettre, ligne à partir de 1)
     "alarm_time": "17:00",
     "control_time": "18:00",
     "control_end": "18:05",
@@ -82,6 +83,7 @@ PIERRES_OVERRIDE: dict = {
     "arch_mode": "plates",
     "hints": "neutral",
     "hearing_radius": 20,
+    "coords": "lettres",
     "persistent_world": True,
     "objects": [
         {"id": "maison_ouest", "kind": "house", "name": "maison ouest", "pos": [3, 7]},

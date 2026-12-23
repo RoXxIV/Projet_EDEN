@@ -68,6 +68,7 @@ Le fichier commence par les champs que l'on modifie le plus :
   | `last_warning_minutes` | dernier réveil avant l'épuisement |
 
 - **Besoins et biologie** : `hydration_loss`, `satiety_loss`, `decay_every_minutes`, `portion_gain`, `vision_radius`, `hearing_radius`, `hits_to_open`, `gestation_days`, `adult_days`…
+- **Notation des cases** : `coords` = `"lettres"` (les habitants lisent et écrivent les cases comme C4 : colonne en lettre, ligne à partir de 1) ou `"xy"` (ancienne notation 10,0).
 
 Si le fichier est mal formé, EDEN l'indique au lancement avec un message précis (ligne de carte trop courte, objet dans un mur, plaque inexistante…) et vous laisse choisir un autre monde.
 

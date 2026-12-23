@@ -49,6 +49,7 @@ def view_payload(state: dict, perspective: str | None = None) -> dict:
                      and (not perspective or a["id"] == perspective)],
         "clock": clock.label(sc, state["step"]), "step": state["step"], "world": state["world_id"],
         "hearing_radius": sc["hearing_radius"], "vision_radius": sc["vision_radius"],
+        "coords": eng.rule("coords"),
         "perspective": None,
     }
     a = state["agents"].get(perspective) if perspective else None
@@ -109,7 +110,7 @@ def status_payload(runner) -> dict:
         "slabs": {o["id"]: bool(holders.get(o["id"])) for o in state["objects"].values() if o["kind"] == "slab"},
         "arch_open": state["arch_open"], "ended": state["ended"], "outcome": state["outcome"],
         "scenario": sc.get("name", "eden"), "modele": sc.get("modele") or sc.get("name", "eden"),
-        "daily_control": eng.rule("daily_control"),
+        "daily_control": eng.rule("daily_control"), "coords": eng.rule("coords"),
         "gate_open": bool(state.get("gate_open")),
         "plates": {o["id"]: bool(o.get("pressed")) for o in state["objects"].values() if o["kind"] == "plate"},
         "resources": {o["id"]: bool(o.get("open", True)) for o in state["objects"].values() if o.get("plate")},

@@ -56,7 +56,12 @@ def system_prompt(sc: dict) -> str:
     if sc.get("arch_mode") != "plates":
         return SYSTEM_PROMPT  # scénario de référence V4 : inchangé
     # Bon sens physique : la voix a une portée (sans leur dire qui est où).
-    return SYSTEM_PROMPT_PLATES.replace(
+    out = SYSTEM_PROMPT_PLATES
+    if sc.get("coords") == "lettres":
+        out = out.replace('"x,y"', '"C4"').replace("Un déplacement d'une case",
+                                                   "Une case se note lettre de colonne + numéro de ligne (ex. C4). "
+                                                   "Un déplacement d'une case")
+    return out.replace(
         "Ne décris pas ton raisonnement",
         f"Ta voix porte à environ {sc['hearing_radius']} cases autour de toi ; au-delà, personne ne l'entend. "
         "Si personne ne répond, l'autre est peut-être simplement trop loin. Ne décris pas ton raisonnement")
@@ -130,6 +135,11 @@ def ascii_map(eng: Engine, a: dict) -> str:
         p = eng.agent(pid)
         grid[p["pos"][1]][p["pos"][0]] = p["name"][0].lower()
     grid[a["pos"][1]][a["pos"][0]] = "@"
+    if eng.rule("coords") == "lettres":
+        from .engine import col_name
+        head = "    " + "".join(col_name(x)[-1] for x in range(w))
+        rows = [f"{y + 1:>2}  " + "".join(r) for y, r in enumerate(grid)]
+        return "\n".join([head] + rows)
     tens = "    " + "".join(str(x // 10) if x >= 10 else " " for x in range(w))
     units = "    " + "".join(str(x % 10) for x in range(w))
     rows = [f"{y:>2}  " + "".join(r) for y, r in enumerate(grid)]
@@ -163,9 +173,9 @@ def control_lines(eng: Engine, a: dict) -> list[str]:
             continue
         path = eng.astar(a, {tuple(o["pos"])})
         if path is None:
-            lines.append(f"- {oid} en {o['pos'][0]},{o['pos'][1]} : aucun chemin connu d'ici.")
+            lines.append(f"- {oid} en {eng.cell_name(o['pos'])} : aucun chemin connu d'ici.")
         else:
-            lines.append(f"- {oid} en {o['pos'][0]},{o['pos'][1]} : {len(path)} case(s), "
+            lines.append(f"- {oid} en {eng.cell_name(o['pos'])} : {len(path)} case(s), "
                          f"environ {len(path) * sc['minutes_per_step']} min de marche.")
     return lines
 
@@ -218,7 +228,7 @@ def build_observation(eng: Engine, a: dict) -> str:
              f"hydratation {a['hydration']}/100 ({gauge_word(a['hydration'])} ; "
              f"{eng.depletion_text(a, 'hydration')}). Ce sont des projections si tu ne consommes rien.")
     here = ", ".join(o["name"] for o in eng.objects_at(*a["pos"]))
-    L.append(f"POSITION : {a['pos'][0]},{a['pos'][1]}" + (f" (sur : {here})" if here else "") + ".")
+    L.append(f"POSITION : {eng.cell_name(a['pos'])}" + (f" (sur : {here})" if here else "") + ".")
     inv = eng.held(a["id"])
     counts: dict[str, int] = {}
     for i in inv:
@@ -256,7 +266,12 @@ def build_observation(eng: Engine, a: dict) -> str:
                      "il/elle puise dans tes portions.")
 
     L.append("")
-    L.append("CARTE CONNUE (x en haut sur deux lignes : dizaines puis unités ; y à gauche) :")
+    if eng.rule("coords") == "lettres":
+        from .engine import col_name
+        L.append(f"CARTE CONNUE (colonnes A à {col_name(sc['width'] - 1)} en haut, lignes 1 à {sc['height']} à gauche ; "
+                 f"une case se note lettre + numéro, par exemple C4) :")
+    else:
+        L.append("CARTE CONNUE (x en haut sur deux lignes : dizaines puis unités ; y à gauche) :")
     amap = ascii_map(eng, a)
     L.append(amap)
     L.append(legend(amap))
@@ -266,25 +281,30 @@ def build_observation(eng: Engine, a: dict) -> str:
     for o in sorted(s["objects"].values(), key=lambda o: o["id"]):
         if tuple(o["pos"]) in vis and o["pos"] != a["pos"]:
             st = eng.state_word(o)
-            seen.append(f"{o['id']} ({o['name']}) en {o['pos'][0]},{o['pos'][1]}, à {manhattan(a['pos'], o['pos'])} "
+            seen.append(f"{o['id']} ({o['name']}) en {eng.cell_name(o['pos'])}, à {manhattan(a['pos'], o['pos'])} "
                         f"case(s)" + (f", {st}" if st else ""))
     for pid in a["visible_people"]:
         p = eng.agent(pid)
         tools = [ITEM_LABEL[i["kind"]] for i in eng.held(pid) if i["kind"] not in PORTION_KINDS]
-        seen.append(f"{p['name']} ({eng.describe(p)}) en {p['pos'][0]},{p['pos'][1]}"
+        seen.append(f"{p['name']} ({eng.describe(p)}) en {eng.cell_name(p['pos'])}"
                     + (f", porte : {', '.join(tools)}" if tools else ""))
     for i in a["known_items"].values():
         if tuple(i["pos"]) in vis:
             on = ", ".join(o["name"] for o in eng.objects_at(*i["pos"]))
-            seen.append(f"{ITEM_LABEL[i['kind']]} au sol en {i['pos'][0]},{i['pos'][1]}" + (f" (sur {on})" if on else ""))
+            seen.append(f"{ITEM_LABEL[i['kind']]} au sol en {eng.cell_name(i['pos'])}" + (f" (sur {on})" if on else ""))
     wall_seen = sorted((x, y) for (x, y) in vis if eng.is_wall(x, y) and not eng.is_arch(x, y))
     if wall_seen:
         ys = [y for _, y in wall_seen]
-        opened = [f"{x},{y}" for x, y in wall_seen if eng.is_open(x, y)]
-        cracked = [f"{x},{y}" for x, y in wall_seen if not eng.is_open(x, y) and s["wall"]["hits"].get(f"{x},{y}")]
+        opened = [eng.cell_name(x, y) for x, y in wall_seen if eng.is_open(x, y)]
+        cracked = [eng.cell_name(x, y) for x, y in wall_seen if not eng.is_open(x, y) and s["wall"]["hits"].get(f"{x},{y}")]
         xs = {x for x, _ in wall_seen}
         if len(xs) == 1:
-            txt = f"mur de pierre (colonne x={wall_seen[0][0]}, visible de y={min(ys)} à y={max(ys)}) : tu ne vois pas au-delà"
+            if eng.rule("coords") == "lettres":
+                from .engine import col_name
+                txt = (f"mur de pierre (colonne {col_name(wall_seen[0][0])}, visible des lignes {min(ys) + 1} à {max(ys) + 1})"
+                       " : tu ne vois pas au-delà")
+            else:
+                txt = f"mur de pierre (colonne x={wall_seen[0][0]}, visible de y={min(ys)} à y={max(ys)}) : tu ne vois pas au-delà"
         else:
             txt = f"murs de pierre ({len(wall_seen)} cases visibles, voir # sur la carte) : tu ne vois pas au-delà"
         if cracked:
@@ -301,17 +321,17 @@ def build_observation(eng: Engine, a: dict) -> str:
         st = eng.state_word(o)
         when = f"vu {clock.label(sc, o['seen'])}" if "seen" in o else ""
         note = ", ".join(x for x in (st, when) if x)
-        known_far.append(f"{oid} en {o['pos'][0]},{o['pos'][1]}" + (f" ({note})" if note else ""))
+        known_far.append(f"{oid} en {eng.cell_name(o['pos'])}" + (f" ({note})" if note else ""))
     if known_far:
         L.append("LIEUX MÉMORISÉS (vus de tes yeux ; état = dernière observation) : " + ", ".join(known_far) + ".")
     far_items = [i for i in a["known_items"].values() if tuple(i["pos"]) not in vis]
     if far_items:
         L.append("OBJETS AU SOL MÉMORISÉS : " + ", ".join(
-            f"{ITEM_LABEL[i['kind']]} en {i['pos'][0]},{i['pos'][1]}" for i in far_items) + ".")
+            f"{ITEM_LABEL[i['kind']]} en {eng.cell_name(i['pos'])}" for i in far_items) + ".")
     for pid, info in sorted(a["known_people"].items()):
         if pid not in a["visible_people"]:
             L.append(f"Dernière fois que tu as vu {info['name']} : {clock.label(sc, info['step'])} en "
-                     f"{info['pos'][0]},{info['pos'][1]}.")
+                     f"{eng.cell_name(info['pos'])}.")
 
     if a["facts"]:
         L.append("")
@@ -394,7 +414,8 @@ def applicable_hints(eng: Engine, a: dict) -> list[str]:
     tools = [i for i in eng.held(a["id"]) if i["kind"] not in PORTION_KINDS + ("stone",)]
     if tools and not guided:
         # Mode neutre : le verbe reste disponible, sans association pré-remplie entre outil et cible.
-        hints.append("USE item=<objet que tu portes> target=<case \"x,y\" ou objet voisin>")
+        hints.append("USE item=<objet que tu portes> target=<case "
+                     + ('\"C4\"' if eng.rule("coords") == "lettres" else '\"x,y\"') + " ou objet voisin>")
     for i in eng.held(a["id"]):
         if i["kind"] in PORTION_KINDS:
             hints.append(f"CONSUME item={ITEM_LABEL[i['kind']]}")

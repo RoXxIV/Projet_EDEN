@@ -82,9 +82,32 @@ def key(x: int, y: int) -> str:
     return f"{x},{y}"
 
 
+def col_name(x: int) -> str:
+    """0 -> A, 25 -> Z, 26 -> AA (colonnes façon tableur)."""
+    s, x = "", x + 1
+    while x:
+        x, r = divmod(x - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def letter_cell(x: int, y: int) -> str:
+    """Case en notation lettre + numéro : colonne en lettre, ligne numérotée à partir de 1 (0,0 -> A1)."""
+    return f"{col_name(x)}{y + 1}"
+
+
 def parse_cell(text: str):
+    """Accepte « C4 » (lettre + numéro) ou « x,y » (ancienne notation, à partir de 0)."""
     m = re.fullmatch(r"\s*\(?\s*(\d{1,2})\s*[,; ]\s*(\d{1,2})\s*\)?\s*", str(text))
-    return (int(m.group(1)), int(m.group(2))) if m else None
+    if m:
+        return (int(m.group(1)), int(m.group(2)))
+    m = re.fullmatch(r"\s*(?:case\s+)?\(?\s*([A-Za-z]{1,2})\s*-?\s*(\d{1,3})\s*\)?\s*", str(text))
+    if m:
+        x = 0
+        for ch in m.group(1).upper():
+            x = x * 26 + (ord(ch) - 64)
+        return (x - 1, int(m.group(2)) - 1)
+    return None
 
 
 def manhattan(a, b) -> int:
@@ -165,7 +188,7 @@ def new_world(scenario: dict, seed: int, world_id: int = 1, parent: dict | None 
         a = _new_agent(f["id"], f["name"], f["sex"], 1, [], None, f["pos"], f.get("traits", {}))
         a["home"] = f.get("home")
         a["side"] = f.get("side")
-        a["facts"]["maison"] = f"Tu t'es réveillé·e dans ta maison ({f.get('home', '?')}) en {f['pos'][0]},{f['pos'][1]}."
+        a["facts"]["maison"] = f"Tu t'es réveillé·e dans ta maison ({f.get('home', '?')}) en {letter_cell(*f['pos']) if sc.get('coords') == 'lettres' else ','.join(map(str, f['pos']))}."
         s["agents"][a["id"]] = a
         for kind in f.get("inventory", []):
             _spawn_item(s, kind, holder=a["id"])
@@ -233,6 +256,12 @@ class Engine:
 
     def _minutes(self, name: str) -> int:
         return clock.parse_hhmm(self.sc[name])
+
+    def cell_name(self, x, y=None) -> str:
+        """Nom d'une case tel que les habitants le lisent (selon la règle « coords » du monde)."""
+        if y is None:
+            x, y = x
+        return letter_cell(x, y) if self.rule("coords") == "lettres" else f"{x},{y}"
 
     def rule(self, name: str):
         """Règle optionnelle du scénario ; un monde créé avant son apparition garde la valeur de référence."""
@@ -466,7 +495,7 @@ class Engine:
                         info[k] = o[k]
                 a["known_objects"][o["id"]] = info
                 if before is None:
-                    self.remember(a, f"Observé : {o['name']} en {o['pos'][0]},{o['pos'][1]}"
+                    self.remember(a, f"Observé : {o['name']} en {self.cell_name(o['pos'])}"
                                      + (f" ({self.state_word(o)})" if self.state_word(o) else "") + ".")
                 elif self.state_word(o) and self.state_word(o) != self.state_word(before):
                     self.remember(a, f"Observé : {o['name']} est maintenant {self.state_word(o)}.")
@@ -844,7 +873,7 @@ class Engine:
             if not dev or dev["kind"] not in DEVICE_KINDS:
                 return "on ne peut maintenir qu'un dispositif connu (bouton, dalle ou plaque)"
             if a["pos"] != dev["pos"]:
-                return f"il faut se tenir sur {dev['name']} ({dev['pos'][0]},{dev['pos'][1]})"
+                return f"il faut se tenir sur {dev['name']} ({self.cell_name(dev['pos'])})"
             try:
                 until = clock.parse_until(self.sc, self.step, d.get("until") or "+60", strict=strict)
             except ValueError as e:
@@ -898,7 +927,7 @@ class Engine:
             if not self.known_passable(a, *cell):
                 goals = self.adjacent_cells(cell)
                 blocked_cell = cell
-            label = f"case {cell[0]},{cell[1]}"
+            label = f"case {self.cell_name(cell)}"
         else:
             o = self.find_object(target, a)
             if o:
@@ -924,13 +953,13 @@ class Engine:
             x, y = a["pos"]
             if blocked_cell and solid:
                 # Puits, potager… : on ne marche jamais dessus, on s'en sert depuis une case voisine.
-                return (f"tu es en {x},{y}, juste à côté de {label} ({blocked_cell[0]},{blocked_cell[1]}) : "
+                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label} ({self.cell_name(blocked_cell)}) : "
                         f"tu es déjà assez près pour agir dessus d'ici ; on ne se tient pas sur sa case, "
                         f"donc aucun déplacement")
             if blocked_cell:
-                return (f"tu es en {x},{y}, juste à côté de {label} ({blocked_cell[0]},{blocked_cell[1]}) ; "
+                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label} ({self.cell_name(blocked_cell)}) ; "
                         f"sa case est bloquée : aucun déplacement")
-            return f"tu es déjà en {x},{y}, sur {label} : aucun déplacement"
+            return f"tu es déjà en {self.cell_name(x, y)}, sur {label} : aucun déplacement"
         a["task"] = {"kind": "move", "path": [list(c) for c in path], "goals": [list(g) for g in goals],
                      "label": f"va vers {label}"}
         return None
@@ -1043,7 +1072,7 @@ class Engine:
             for pid in new:
                 p = self.agent(pid)
                 if self.stage(a) != "nourrisson":
-                    self.tell(a, f"Tu aperçois {p['name']} ({self.describe(p)}) en {p['pos'][0]},{p['pos'][1]}.",
+                    self.tell(a, f"Tu aperçois {p['name']} ({self.describe(p)}) en {self.cell_name(p['pos'])}.",
                               wake=True)
                 self._first_contact(f"{a['name']} aperçoit {p['name']}.", a["id"], pid)
 
@@ -1238,17 +1267,17 @@ class Engine:
             if self.is_arch(x, y):
                 return self._inspect_object(a, self.s["objects"]["arche"])
             if self.is_open(x, y):
-                return f"Un passage ouvert dans le mur en {x},{y}."
+                return f"Un passage ouvert dans le mur en {self.cell_name(x, y)}."
             hits = self.s["wall"]["hits"].get(key(x, y), 0)
-            return [f"Un mur de pierre haut et épais ({x},{y}).",
-                    f"Le mur ({x},{y}) porte une fissure fine.",
-                    f"Le mur ({x},{y}) est profondément fissuré.",
-                    f"La pierre ({x},{y}) est fendue de part en part, elle paraît fragile."][min(hits, 3)]
+            return [f"Un mur de pierre haut et épais ({self.cell_name(x, y)}).",
+                    f"Le mur ({self.cell_name(x, y)}) porte une fissure fine.",
+                    f"Le mur ({self.cell_name(x, y)}) est profondément fissuré.",
+                    f"La pierre ({self.cell_name(x, y)}) est fendue de part en part, elle paraît fragile."][min(hits, 3)]
         items = self.ground_items(x, y)
         if items:
-            txt = f"Au sol en {x},{y} : " + ", ".join(ITEM_LABEL[i["kind"]] for i in items) + "."
+            txt = f"Au sol en {self.cell_name(x, y)} : " + ", ".join(ITEM_LABEL[i["kind"]] for i in items) + "."
             return txt + (" " + STONE_TEXT if any(i["kind"] == "stone" for i in items) else "")
-        return f"De l'herbe en {x},{y}, rien de particulier."
+        return f"De l'herbe en {self.cell_name(x, y)}, rien de particulier."
 
     def _inspect_object(self, a, o):
         k = o["kind"]
@@ -1323,15 +1352,15 @@ class Engine:
                 self.s["wall"]["open"].append(k)
                 if self.s["milestones"]["breach"] is None:
                     self.s["milestones"]["breach"] = self.step
-                self.ev("breche", f"{a['name']} ouvre un passage dans le mur en {x},{y}.", a["id"], cell=[x, y])
+                self.ev("breche", f"{a['name']} ouvre un passage dans le mur en {self.cell_name(x, y)}.", a["id"], cell=[x, y])
                 self._noise(a, "un grand fracas de pierre qui s'écroule")
                 self.update_knowledge(a)
-                return f"Dans un fracas, la pierre s'effondre : un passage est ouvert en {x},{y} !"
-            self.ev("impact", f"{a['name']} frappe le mur en {x},{y} ({hits}/{self.sc['hits_to_open']}).",
+                return f"Dans un fracas, la pierre s'effondre : un passage est ouvert en {self.cell_name(x, y)} !"
+            self.ev("impact", f"{a['name']} frappe le mur en {self.cell_name(x, y)} ({hits}/{self.sc['hits_to_open']}).",
                     a["id"], cell=[x, y], hits=hits)
             return ["", "La pierre se fissure légèrement.", "La fissure s'élargit.",
                     "La pierre est fendue, elle paraît prête à céder."][min(hits, 3)]
-        return f"Tu utilises {ITEM_LABEL[item['kind']]} sur {x},{y} : rien de particulier ne se produit."
+        return f"Tu utilises {ITEM_LABEL[item['kind']]} sur {self.cell_name(x, y)} : rien de particulier ne se produit."
 
     def _noise(self, src: dict, what: str):
         for b in self.residents():
@@ -1382,8 +1411,8 @@ class Engine:
         src = list(item["pos"])
         item["holder"], item["pos"] = a["id"], None
         if item["kind"] == "stone":
-            self.ev("objet", f"{a['name']} fait rouler la pierre de {src[0]},{src[1]}.", a["id"], cell=src)
-            return (f"Tu fais rouler la pierre de {src[0]},{src[1]} jusqu'à toi : elle t'accompagne "
+            self.ev("objet", f"{a['name']} fait rouler la pierre de {self.cell_name(src)}.", a["id"], cell=src)
+            return (f"Tu fais rouler la pierre de {self.cell_name(src)} jusqu'à toi : elle t'accompagne "
                     f"(déplacements plus lents, {self.rule('stone_steps_per_cell') * self.sc['minutes_per_step']} "
                     "min par case). DROP pour la laisser.")
         self.ev("objet", f"{a['name']} ramasse {ITEM_LABEL[item['kind']]}.", a["id"])
@@ -1406,13 +1435,13 @@ class Engine:
             if manhattan(a["pos"], cell) > 1:
                 raise _Refused("on ne pose un objet que sur sa case ou une case voisine")
             if cell != tuple(a["pos"]) and not self.passable(*cell):
-                raise _Refused(f"impossible de poser quelque chose en {cell[0]},{cell[1]}")
+                raise _Refused(f"impossible de poser quelque chose en {self.cell_name(cell)}")
         item["holder"], item["pos"] = None, list(cell)
         label = ITEM_LABEL[item["kind"]]
-        self.ev("objet", f"{a['name']} pose {label} au sol en {cell[0]},{cell[1]}.", a["id"], cell=list(cell))
+        self.ev("objet", f"{a['name']} pose {label} au sol en {self.cell_name(cell)}.", a["id"], cell=list(cell))
         if item["kind"] == "stone":
-            return f"Tu laisses la pierre en {cell[0]},{cell[1]}."
-        return f"Tu poses {label} au sol en {cell[0]},{cell[1]}."
+            return f"Tu laisses la pierre en {self.cell_name(cell)}."
+        return f"Tu poses {label} au sol en {self.cell_name(cell)}."
 
     def _do_give(self, a, d):
         p = self.find_person(d["target"], a)

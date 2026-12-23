@@ -105,7 +105,7 @@
           <template v-if="a.alive && !a.left">
             <div class="gauge"><span>Satiété</span><div class="bar"><i class="food" :style="{width: a.satiety + '%'}"></i></div><em>{{ a.satiety }}</em></div>
             <div class="gauge"><span>Hydratation</span><div class="bar"><i class="water" :style="{width: a.hydration + '%'}"></i></div><em>{{ a.hydration }}</em></div>
-            <div class="small">📍 {{ a.pos[0] }},{{ a.pos[1] }} · {{ a.activity }}</div>
+            <div class="small">📍 {{ cell(a.pos) }} · {{ a.activity }}</div>
             <div class="small thought" v-if="a.thought">💭 {{ a.thought }}</div>
             <div class="small" v-if="Object.keys(a.inventory).length">🎒 {{ Object.entries(a.inventory).map(([k, n]) => n > 1 ? k + ' ×' + n : k).join(', ') }}</div>
             <div class="alerts" v-if="a.alerts.length"><span v-for="x in a.alerts" :key="x">⚠ {{ x }}</span></div>
@@ -186,7 +186,7 @@
                 <li v-if="!agent.plans.length && !agent.task" class="muted">aucun</li>
               </ul>
               <h4>Personnes connues</h4>
-              <ul class="small"><li v-for="(p, id) in agent.known_people" :key="id">{{ p.name }} — vu·e en {{ p.pos[0] }},{{ p.pos[1] }}</li></ul>
+              <ul class="small"><li v-for="(p, id) in agent.known_people" :key="id">{{ p.name }} — vu·e en {{ cell(p.pos) }}</li></ul>
             </div>
             <div>
               <h4>Carte mentale</h4>

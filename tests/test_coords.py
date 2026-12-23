@@ -1,0 +1,35 @@
+"""Notation des cases « lettre + numéro » (C4) pour les habitants du scénario pierres."""
+from eden.engine import Engine, col_name, letter_cell, new_world, parse_cell
+from eden.prompt import build_messages
+from eden.scenario import apply_map, preset, with_map
+
+
+def _world(name):
+    return new_world(apply_map(with_map(preset(name))), 42)
+
+
+def test_noms_de_colonnes_et_lecture_des_cases():
+    assert [col_name(x) for x in (0, 10, 20, 25, 26)] == ["A", "K", "U", "Z", "AA"]
+    assert letter_cell(10, 0) == "K1"
+    assert parse_cell("K1") == (10, 0) and parse_cell("c4") == (2, 3) and parse_cell("case U15") == (20, 14)
+    assert parse_cell("10,0") == (10, 0)          # ancienne notation toujours comprise
+    assert parse_cell("plaque_2") is None
+
+
+def test_pierres_parle_en_lettres_et_numeros():
+    st = _world("pierres")
+    eng = Engine(st)
+    noe = st["agents"]["B"]
+    system, user = build_messages(eng, noe)[0]["content"], build_messages(eng, noe)[-1]["content"]
+    assert "POSITION : R8" in user and "en O7" in user and "ABCDEFGHIJKLMNOPQRSTU" in user
+    assert '"C4"' in system and '"x,y"' not in system
+    noe["pos"] = [15, 5]
+    eng.update_knowledge(noe)
+    assert "P6, juste à côté de potager (Q6)" in eng._start_move(noe, {"action": "MOVE", "target": "potager"})
+    assert eng._start_move(noe, {"action": "MOVE", "target": "R8"}) is None   # case comprise
+
+
+def test_eden_garde_l_ancienne_notation():
+    st = _world("eden")
+    user = build_messages(Engine(st), st["agents"]["B"])[-1]["content"]
+    assert "POSITION : 17,7" in user

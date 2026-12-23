@@ -119,6 +119,12 @@ createApp({
       setTimeout(() => this.loadTab(), 800);
     },
     fmtK(n) { return n > 9999 ? (n / 1000).toFixed(1) + ' k' : n; },
+    // Nom d'une case comme les habitants le lisent (C4, ou x,y dans l'ancien format).
+    cell(p) {
+      if (!p) return '—';
+      if (!(this.w && this.w.coords === 'lettres')) return p[0] + ',' + p[1];
+      return EdenRender.colName(p[0]) + (p[1] + 1);
+    },
     fmtDur(s) { if (s == null) return '—'; if (s < 60) return s.toFixed(0) + ' s'; if (s < 3600) return (s / 60).toFixed(1) + ' min'; return (s / 3600).toFixed(1) + ' h'; },
   },
   mounted() {

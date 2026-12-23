@@ -31,10 +31,10 @@ def facts(engine, a: dict) -> str:
     lines = []
     for oid, o in sorted(a.get("known_objects", {}).items()):
         st = engine.state_word(o)
-        lines.append(f"- {o['name']} en {o['pos'][0]},{o['pos'][1]}" + (f" ({st} lors de ta dernière observation)"
+        lines.append(f"- {o['name']} en {engine.cell_name(o['pos'])}" + (f" ({st} lors de ta dernière observation)"
                                                                        if st else ""))
     for pid, p in sorted(a.get("known_people", {}).items()):
-        lines.append(f"- tu as vu {p['name']} ({p['desc']}), la dernière fois en {p['pos'][0]},{p['pos'][1]}")
+        lines.append(f"- tu as vu {p['name']} ({p['desc']}), la dernière fois en {engine.cell_name(p['pos'])}")
     return "\n".join(lines) or "- aucun"
 
 

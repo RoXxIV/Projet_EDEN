@@ -1,6 +1,7 @@
 /* Rendu pixel art procédural d'une vue figée du monde (aucun asset externe). */
 (function () {
   const T = 32, M = 20;
+  function colName(x) { let s = ''; x += 1; while (x) { const r = (x - 1) % 26; s = String.fromCharCode(65 + r) + s; x = Math.floor((x - 1) / 26); } return s; }
 
   function hash(x, y, s) {
     let h = (x * 374761393 + y * 668265263 + (s || 0) * 2147483647) | 0;
@@ -225,18 +226,14 @@
     if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) { ctx.canvas.width = cw; ctx.canvas.height = ch; }
     ctx.imageSmoothingEnabled = false;
     px(ctx, 0, 0, ctx.canvas.width, ctx.canvas.height, '#0b0f11');
-    // Coordonnées sur les quatre bords (x en haut et en bas, y à gauche et à droite).
+    // Coordonnées à gauche (lignes) et en bas (colonnes) : lettre + numéro (C4) comme les habitants,
+    // ou x,y à partir de 0 pour les mondes à l'ancien format.
+    const letters = v.coords === 'lettres';
     ctx.font = 'bold 11px Consolas, monospace'; ctx.fillStyle = '#c3cfca';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const right = M + W * T, bottom = M + H * T;
-    for (let x = 0; x < W; x++) {
-      ctx.fillText(String(x), M + x * T + T / 2, M / 2 + 1);
-      ctx.fillText(String(x), M + x * T + T / 2, bottom + M / 2);
-    }
-    for (let y = 0; y < H; y++) {
-      ctx.fillText(String(y), M / 2, M + y * T + T / 2);
-      ctx.fillText(String(y), right + M / 2, M + y * T + T / 2);
-    }
+    const bottom = M + H * T;
+    for (let x = 0; x < W; x++) ctx.fillText(letters ? colName(x) : String(x), M + x * T + T / 2, bottom + M / 2);
+    for (let y = 0; y < H; y++) ctx.fillText(String(letters ? y + 1 : y), M / 2, M + y * T + T / 2);
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     const open = new Set(v.open);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -306,5 +303,5 @@
     });
   }
 
-  window.EdenRender = { draw, T, M };
+  window.EdenRender = { draw, T, M, colName };
 })();
