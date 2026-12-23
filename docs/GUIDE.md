@@ -57,6 +57,17 @@ Tout se trouve dans `eden_data\`, à côté de l'exe. Ce dossier est créé au p
 
 Pour un PC plus léger, mettez `"model": "qwen3:4b"` (environ 2,5 Go de VRAM au lieu de 5,6, deux fois plus rapide mais des habitants plus passifs) ou choisissez un rythme « éco » dans l'interface.
 
+## Économiser le PC (RAM, chaleur, bruit)
+
+Mesures du 23/12/2026 (RTX 2070, qwen3:8b, Ollama 0.40.25, prompts réels du monde « pierres »).
+
+- **Cache de prompts d'Ollama (le plus efficace).** Le serveur d'Ollama (`llama-server`) garde par défaut jusqu'à 8 Go d'anciens prompts en RAM (18 prompts, 8,1 Go mesurés). EDEN n'en tire presque rien. On le limite par une variable d'environnement Windows lue au démarrage d'Ollama :
+  `[Environment]::SetEnvironmentVariable('LLAMA_ARG_CACHE_RAM', '2048', 'User')`, puis quitter et relancer Ollama.
+  Mesuré : mémoire réservée par le serveur **14,8 Go → 6,6 Go**, vitesse inchangée (1,23 s → 1,23 s par décision). Le journal d'Ollama (`%LOCALAPPDATA%\Ollama\server.log`) affiche alors `limits: 2048.000 MiB`. Pour revenir au défaut : supprimer la variable (`… 'LLAMA_ARG_CACHE_RAM', $null, 'User'`) et relancer Ollama.
+- **Puissance de la carte graphique.** Dans un PowerShell **administrateur** : `nvidia-smi -pl 140` (limite de 175 W à 140 W ; minimum 125 W). Moins de chaleur et de bruit, un peu moins de vitesse. Annulé au redémarrage du PC, ou par `nvidia-smi -pl 175`.
+- **Rythme.** Le menu « Rythme » de l'interface (par exemple « 1 jour = 1 h (éco) ») espace les décisions ; `simulation.pause_between_calls_ms` (150 par défaut) ajoute une pause après chaque appel. Les deux ralentissent la simulation sans changer le comportement des habitants.
+- **À ne pas toucher :** `num_ctx` (4096). Le baisser couperait les prompts des habitants.
+
 ## Version 5 : corrections issues de l'audit (`Audit_EDEN.md`)
 
 - **Temps disponible** : chaque prompt donne, pour la faim et la soif, l'heure projetée du zéro sans apport (« sans boire, zéro vers jour 2 09:00 (dans 25 h 00) ») ; les messages de seuil aussi. Un habitant engagé dans une tâche longue est réveillé **une fois** quand le zéro tombe dans la dernière demi-heure ; il reste libre de continuer. Les fins de tâche s'affichent avec leur jour, et « durée par défaut » quand `until` manque. Une heure seule déjà passée (« 18:05 » à 21 h 20) est refusée sans consommer de pas : le modèle doit écrire « jour 2 18:05 ».
