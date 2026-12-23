@@ -109,3 +109,14 @@ def test_un_nouveau_rendez_vous_reveille_l_auditeur():
             eng.apply_step({aid: {"decision": {"action": "WAIT", "pensee": "t"}} for aid in pending})
     assert woken[0] is not None and woken[1] is not None and woken[1] > woken[0]
     assert [c["text"][-7:] for c in lina["convo"]] == ["17h30.", "18h30."] or len(lina["convo"]) == 2
+
+
+def test_la_soif_critique_passe_en_tete_de_fiche():
+    eng = _eng("pierres")
+    lina = eng.agent("A"); lina["hydration"] = 8
+    obs = build_observation(eng, lina)
+    assert obs.startswith("URGENCE VITALE — tu es épuisé·e, la tête te tourne : sans boire, tu mourras vers")
+    assert "CORPS : soif — tu es épuisé·e" in obs
+    assert "tu meurs" in system_prompt(eng.sc)
+    lina["hydration"] = 90
+    assert not build_observation(eng, lina).startswith("URGENCE")

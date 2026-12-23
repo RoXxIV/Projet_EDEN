@@ -48,7 +48,7 @@ Exemple de `reglages.json` qui change le cerveau et le rythme d'un monde :
 
 | Paramètre | Actuel | Ce que c'est | Ce que ça change |
 |---|---|---|---|
-| `model` | `qwen3:8b` | Le modèle d'IA qui joue tous les habitants. | Le plus gros levier. **qwen3:4b** (installé) est plus rapide et plus léger, mais nettement plus passif : dans nos essais, ses habitants restaient chez eux à attendre. Un modèle plus gros réfléchit mieux, mais ne tient pas forcément dans les 8 Go de ta carte graphique. Les noms des modèles s'obtiennent avec `ollama list`. |
+| `model` | `llama3.1:8b` (mondes « eden » et « pierres ») | Le modèle d'IA qui joue tous les habitants. | Le plus gros levier. Mesuré sur 3 parties de 6 h : **qwen3:8b** recopie ses propres phrases 40 à 47 % du temps, **llama3.1:8b** 8 à 17 %, et explore davantage ; mais llama3.1 annonce parfois des actions qu'il n'a pas faites. **qwen3:4b** (installé) est plus rapide et plus léger, mais nettement plus passif : dans nos essais, ses habitants restaient chez eux à attendre. Un modèle plus gros réfléchit mieux, mais ne tient pas forcément dans les 8 Go de ta carte graphique. Les noms des modèles s'obtiennent avec `ollama list`. |
 | `temperature` | `0.7` | La part de hasard dans le choix des mots. | **Basse (0,2 à 0,4)** : réponses prévisibles et cohérentes, mais répétitives (les mêmes phrases reviennent). **Haute (0,9 à 1,2)** : plus de variété et d'initiatives surprenantes, mais plus d'incohérences et de JSON raté. 0,7 est un compromis. |
 | `num_ctx` | `4096` | La taille de la fenêtre de lecture du modèle, en jetons : fiche et réponse comprises. | La fiche monte à environ 2 300 jetons, donc il reste de la marge. **Ne la baisse pas** : une fiche trop longue serait coupée par le début, et l'habitant perdrait ses règles. L'augmenter ne sert à rien aujourd'hui et prend de la mémoire sur la carte graphique. |
 | `num_predict` | `200` | La longueur maximale d'une réponse, en jetons. | Une décision fait 40 à 125 jetons. Trop bas (moins de 120 environ), le JSON est coupé et la décision est perdue. Plus haut ne rend pas plus intelligent : ça autorise seulement des phrases plus longues. |
@@ -91,6 +91,8 @@ Conséquences :
 ### 2.5 Le corps (`monde.jsonc`, `"corps"`)
 
 La soif et la faim sont le **moteur de l'urgence**. Dans la fiche, chaque besoin est donné avec sa valeur et une projection : « hydratation 62/100 (sans boire, zéro vers jour 2 09:00, dans 17 h) ».
+
+Un chiffre seul ne dit pas l'urgence à un modèle de langage. Dans les mondes récents (« pierres », « eden »), la fiche ajoute donc ce que le corps fait sentir, par palier (ligne `CORPS`) : « tu as la bouche sèche » à 40–60, « tu as mal à la tête et tu te sens faible » à 10–20, « tu sens que tu vas mourir de soif » sous 5. Sous 20, une ligne **URGENCE VITALE** passe en tête de fiche avec l'heure de la mort. Les règles disent aussi qu'à zéro, on meurt. Rien ne leur dit quoi faire : c'est une perception, pas une consigne. Mesuré avec llama3.1 (Lina assoiffée à côté du puits) : sans ces lignes, 1 première décision sur 10 va vers l'eau ; avec, 10 sur 10, et elle boit dans les 2 à 6 décisions.
 
 | Paramètre | Actuel | Effet |
 |---|---|---|

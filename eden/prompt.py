@@ -74,7 +74,8 @@ def system_prompt(sc: dict) -> str:
     return out.replace(
         "Ne décris pas ton raisonnement",
         f"Ta voix porte à environ {sc['hearing_radius']} cases autour de toi ; au-delà, personne ne l'entend. "
-        "Si personne ne répond, l'autre est peut-être simplement trop loin. Ne décris pas ton raisonnement")
+        "Si personne ne répond, l'autre est peut-être simplement trop loin. Si ton hydratation ou ta satiété "
+        "tombe à zéro, tu meurs. Ne décris pas ton raisonnement")
 
 
 def versions(sc: dict) -> dict:
@@ -115,6 +116,36 @@ def legend(map_text: str) -> str:
     if any(ch.islower() for ch in body):
         parts.append("lettre minuscule = personne visible")
     return "Légende : " + ", ".join(parts) + "."
+
+
+# Ce que le corps fait sentir, par palier (mondes récents) : un chiffre seul ne dit pas l'urgence.
+THIRST_FEEL = [(80, "tu n'as pas soif"), (60, "tu as une légère soif"), (40, "tu as la bouche sèche, tu as soif"),
+               (20, "tu as une soif intense et du mal à te concentrer"), (10, "tu as mal à la tête et tu te sens faible"),
+               (5, "tu es épuisé·e, la tête te tourne"), (0, "tu sens que tu vas mourir de soif")]
+HUNGER_FEEL = [(80, "tu es rassasié·e"), (60, "tu as un petit creux"), (40, "tu as faim"),
+               (20, "tu as très faim, ton estomac se tord"), (10, "tu te sens faible, tes mains tremblent"),
+               (5, "tu es épuisé·e, la tête te tourne"), (0, "tu sens que tu vas mourir de faim")]
+
+
+def feel(v: int, table) -> str:
+    return next(txt for limit, txt in table if v >= limit)
+
+
+def body_lines(eng: Engine, a: dict) -> tuple[list[str], list[str]]:
+    """(lignes d'urgence à mettre en tête, ligne CORPS)."""
+    urgent = []
+    for gauge, table, verb in (("hydration", THIRST_FEEL, "boire"), ("satiety", HUNGER_FEEL, "manger")):
+        if a[gauge] < 20:
+            p = eng.depletion(a, gauge)
+            when = ""
+            if p:
+                zero_abs, left = p
+                when = (f" : sans {verb}, tu mourras vers jour {zero_abs // clock.MIN_PER_DAY + 1} "
+                        f"{clock.hhmm(zero_abs)} (dans {clock.duration(left)})")
+            urgent.append(f"URGENCE VITALE — {feel(a[gauge], table)}{when}.")
+    soif = feel(a["hydration"], THIRST_FEEL)
+    faim = feel(a["satiety"], HUNGER_FEEL)
+    return urgent, [f"CORPS : soif — {soif} ; faim — {faim}."]
 
 
 def gauge_word(v: int) -> str:
@@ -239,6 +270,10 @@ def build_observation(eng: Engine, a: dict) -> str:
     L: list[str] = []
     sex = "une femme" if a["sex"] == "F" else "un homme"
     stage = eng.stage(a)
+    lean_body = eng.plates_mode()
+    if lean_body:
+        urgent, corps = body_lines(eng, a)
+        L.extend(urgent)
     L.append(f"PROFIL : tu es {a['name']}, {sex} ({stage}), génération {a['generation']}. "
              f"Caractère : {traits_text(a['traits'])}.")
     if a["parents"]:
@@ -254,6 +289,8 @@ def build_observation(eng: Engine, a: dict) -> str:
     L.append(f"MOMENT : {eng.now()}.")
     if "controle" in a["facts"]:
         L.extend(control_lines(eng, a))
+    if lean_body:
+        L.extend(corps)
     L.append(f"BESOINS : satiété {a['satiety']}/100 ({gauge_word(a['satiety'])} ; {eng.depletion_text(a, 'satiety')}), "
              f"hydratation {a['hydration']}/100 ({gauge_word(a['hydration'])} ; "
              f"{eng.depletion_text(a, 'hydration')}). Ce sont des projections si tu ne consommes rien.")
