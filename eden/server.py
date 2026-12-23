@@ -53,6 +53,7 @@ def view_payload(state: dict, perspective: str | None = None) -> dict:
         "clock": clock.label(sc, state["step"]), "step": state["step"], "world": state["world_id"],
         "hearing_radius": sc["hearing_radius"], "vision_radius": sc["vision_radius"],
         "coords": eng.rule("coords"),
+        "books_initial": sum(1 for b in state.get("books", {}).values() if b.get("step") == -1),
         "perspective": None,
     }
     a = state["agents"].get(perspective) if perspective else None

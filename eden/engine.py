@@ -194,6 +194,11 @@ def new_world(scenario: dict, seed: int, world_id: int = 1, parent: dict | None 
             _spawn_item(s, kind, holder=a["id"])
     for pos in sc.get("stones", []):
         _spawn_item(s, "stone", pos=pos)
+    for b in sc.get("books", []):
+        bid = f"L{s['counters']['book']}"
+        s["counters"]["book"] += 1
+        s["books"][bid] = {"id": bid, "box": b["box"], "title": b["title"], "text": b["text"],
+                           "author": b["author"], "author_id": None, "step": -1, "date": "autrefois", "version": 1}
     eng = Engine(s)
     eng._update_plates(silent=True)
     for a in eng.residents():
@@ -838,6 +843,12 @@ class Engine:
             a["task"] = {"kind": "once", "d": d}
             return say
         err = self.start_action(a, d)
+        if isinstance(err, Arrived):
+            a["last_error"] = None
+            self.tell(a, str(err))
+            self._result(a, str(err))
+            a["task"] = {"kind": "wait", "until": self.step + 1, "label": "attente"}
+            return say
         if err:
             a["last_error"] = err
             self.tell(a, f"Action refusée — {d['action']} : {err}")
@@ -970,6 +981,13 @@ class Engine:
             return f"aucun chemin connu d'ici vers {label} (d'après les cases que tu as vues)"
         if not path:
             x, y = a["pos"]
+            if self.plates_mode():
+                # Déjà sur place : ce n'est pas une erreur, l'habitant est simplement arrivé.
+                if blocked_cell and solid:
+                    return Arrived(f"Tu y es déjà : tu te tiens en {self.cell_name(x, y)}, juste à côté de {label} "
+                                   f"({self.cell_name(blocked_cell)}), et c'est d'ici qu'on s'en sert.")
+                if not blocked_cell:
+                    return Arrived(f"Tu es déjà en {self.cell_name(x, y)}, sur {label}.")
             if blocked_cell and solid:
                 # Puits, potager… : on ne marche jamais dessus, on s'en sert depuis une case voisine.
                 return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label} ({self.cell_name(blocked_cell)}) : "
@@ -1145,11 +1163,37 @@ class Engine:
                     self.s["gate_open"] = now
         if silent or not changes:
             return
+        clicks = self.plates_mode()
+        if clicks:
+            # Une plaque fait « clic » ; une plaque de l'arche fait aussi tressaillir la grille, sans l'ouvrir.
+            arch = next((o for o in self.s["objects"].values() if o["kind"] == "arch" and o.get("plates")), None)
+            opened = any(o["kind"] == "arch" for o, _ in changes)
+            for o, _ in list(changes):
+                if o["kind"] == "plate" and arch and o["id"] in arch["plates"] and not opened and not arch.get("open"):
+                    txt = ("Un clic résonne dans l'arche : sa grille tressaute, mais reste baissée." if o["pressed"]
+                           else "Un clic sourd résonne dans l'arche.")
+                    changes.append(({"kind": "arch_click", "pos": arch["pos"], "id": arch["id"]}, txt))
         for b in self.residents():
             if self.stage(b) == "nourrisson":
                 continue
             vis = self.visible_cells(b)
-            seen = [txt for o, txt in changes if tuple(o["pos"]) in vis]
+            seen = []
+            for o, txt in changes:
+                if clicks and o["kind"] == "plate":
+                    word = "s'enfonce" if o["pressed"] else "remonte"
+                    if b["pos"] == o["pos"]:
+                        seen.append(f"Sous tes pieds, {o['name']} {word} avec un clic.")
+                    elif tuple(o["pos"]) in vis:
+                        seen.append(f"{o['name'].capitalize()} {word} avec un clic.")
+                    elif self.within(b["pos"], o["pos"], self.rule("click_radius")):
+                        seen.append(f"Tu entends un clic, vers le {direction_word(b['pos'], o['pos'])}.")
+                elif o["kind"] == "arch_click":
+                    if tuple(o["pos"]) in vis:
+                        seen.append(txt)
+                    elif self.within(b["pos"], o["pos"], self.sc["hearing_radius"]):
+                        seen.append(f"Tu entends un cliquetis de fer, vers le {direction_word(b['pos'], o['pos'])}.")
+                elif tuple(o["pos"]) in vis:
+                    seen.append(txt)
             if seen:
                 self.tell(b, " ".join(seen), wake=True)
             arch_heard = [o for o, _ in changes if o["kind"] == "arch" and tuple(o["pos"]) not in vis
@@ -1399,9 +1443,24 @@ class Engine:
             raise _Refused(f"on ne peut rien prélever sur {o['name']}")
         if not o.get("open", True):
             raise _Refused(f"{o['name']} est {self.state_word(o)} : on ne peut rien y prendre")
-        if self.portions(a["id"]) >= self.capacity(a["id"]):
-            raise _Refused(f"tu portes déjà le maximum ({self.capacity(a['id'])} portions)")
         kind = "water" if o["kind"] == "well" else "food"
+        full = self.portions(a["id"]) >= self.capacity(a["id"])
+        if self.plates_mode():
+            # À la source, on boit (ou mange) sur place quand on en a besoin ; sinon on emporte une portion.
+            gauge = "hydration" if kind == "water" else "satiety"
+            top, gain = self.sc["gauge_max"], self.sc["portion_gain"]
+            if a[gauge] <= top - gain or (full and a[gauge] < top):
+                a[gauge] = min(top, a[gauge] + gain)
+                verb = "boit au puits" if kind == "water" else "mange au potager"
+                self.ev("consommation", f"{a['name']} {verb}.", a["id"])
+                word = "Hydratation" if kind == "water" else "Satiété"
+                return (f"Tu {'bois directement au puits' if kind == 'water' else 'manges directement au potager'}. "
+                        f"{word} : {a[gauge]}/100.")
+            if full:
+                raise _Refused(f"tu portes déjà le maximum ({self.capacity(a['id'])} portions) et tu n'as pas "
+                               f"{'soif' if kind == 'water' else 'faim'}")
+        if full:
+            raise _Refused(f"tu portes déjà le maximum ({self.capacity(a['id'])} portions)")
         _spawn_item(self.s, kind, holder=a["id"])
         self.ev("collecte", f"{a['name']} prélève une portion {de(kind)} ({o['name']}).", a["id"])
         return f"Tu prends une portion {de(kind)}. Tu portes {self.portions(a['id'])} portion(s)."
@@ -1647,7 +1706,7 @@ class Engine:
         t = (d.get("target") or "").strip()
         for b in books:
             if t.upper() == b["id"] or norm(t) == norm(b["title"]):
-                self.fact(a, f"livre_{b['id']}", f"Texte lu « {b['title']} » (de {b['author']}, {b['date']}) : {b['text'][:200]}")
+                self.fact(a, f"livre_{b['id']}", f"Texte lu « {b['title']} » (de {b['author']}, {b['date']}) : {b['text'][:300]}")
                 self.ev("livre", f"{a['name']} lit « {b['title']} ».", a["id"], book=b["id"])
                 return f"Texte {b['id']} « {b['title']} », par {b['author']} ({b['date']}, v{b['version']}) : {b['text']}"
         if not books:
@@ -1865,6 +1924,10 @@ class Engine:
 
 STONE_TEXT = ("Une grosse pierre ronde, très lourde. On peut la faire rouler avec soi (PICK_UP, aussi depuis "
               "une case voisine) puis la laisser (DROP, sur sa case ou une case voisine).")
+
+
+class Arrived(str):
+    """Résultat d'un MOVE vers l'endroit où l'on est déjà : un message, pas un refus."""
 
 
 class _Refused(Exception):

@@ -309,6 +309,8 @@
         <p>Il faut boire et manger. Sans eau, on tient environ <b>1 jour</b> ; sans nourriture, environ <b>2 jours</b>.
           Mais chaque côté n'a qu'une ressource : le <b>puits</b> (eau) est chez Lina, le <b>potager</b> (nourriture)
           est chez Noé. Seuls, ils finissent par mourir.</p>
+        <p>On boit directement au puits et on mange directement au potager quand on en a besoin ; sinon, on en
+          emporte des portions (4 au plus, 8 avec le panier) à consommer plus tard.</p>
 
         <h3>🪨 Plaques et pierres</h3>
         <p>Il y a quatre plaques au sol. Une plaque s'enfonce quand on pose une pierre dessus (ou quand quelqu'un s'y tient).</p>
@@ -317,6 +319,8 @@
           <li>Près de l'arche, au nord, il y a deux plaques, une de chaque côté. Si <b>les deux</b> sont enfoncées en même temps,
             la grille de l'arche se lève et on peut passer de l'autre côté.</li>
           <li>Les pierres se déplacent (lentement). Mais retirer la pierre de son puits ou de son potager le ferme.</li>
+          <li>Une plaque fait un <b>clic</b> quand elle s'enfonce ou remonte, audible à quelques cases. Celles de l'arche
+            font aussi tressaillir sa grille, sans l'ouvrir tant qu'une seule est enfoncée.</li>
         </ul>
         <p>Personne ne leur explique ce mécanisme : ils voient seulement ce qui se passe (« la plaque remonte »,
           « la grille se lève ») et doivent comprendre par eux-mêmes.</p>
@@ -351,7 +355,10 @@
       </template>
 
       <h3>📚 Les boîtes à livres</h3>
-      <p>Il y en a une de chaque côté. <b>Elles sont vides au départ.</b> Un habitant peut y écrire un texte
+      <p v-if="view && view.books_initial">Il y en a une de chaque côté. <b>Au départ, elles contiennent de vieux livres</b>
+        ({{ view.books_initial }} en tout), laissés par d'anciens habitants : on ne sait ce qu'ils disent qu'en les lisant.
+        Leur texte se règle dans <code>monde.jsonc</code>, section <code>livres</code>.</p>
+      <p>Il y en a une de chaque côté<span v-if="!(view && view.books_initial)">. <b>Elles sont vides au départ.</b></span><span v-else>.</span> Un habitant peut y écrire un texte
         (une découverte, un conseil, un message), et n'importe qui pourra le lire plus tard. C'est leur façon de laisser
         une trace, ou de transmettre ce qu'ils ont appris à leurs enfants.</p>
 

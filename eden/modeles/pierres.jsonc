@@ -102,6 +102,27 @@
     "aide_aux_habitants": "neutre"                       // "neutre" ou "guidee" (actions suggérées sur les objets)
   },
 
+  // ───────────── Livres de départ ─────────────
+  // Posés dans les boîtes à livres au début de chaque partie, comme laissés par d'anciens habitants.
+  // Les habitants les découvrent avec READ, à côté de la boîte. 600 caractères au plus par texte ;
+  // ils retiennent en mémoire les 300 premiers.
+  // Niveaux d'indice, pour essayer :
+  //   lointain : « Pierre qui roule n'amasse pas mousse. Pierre qui dort garde la source. »
+  //   moyen    : ceux ci-dessous (chaque boîte n'a qu'une moitié : ils doivent se les raconter)
+  //   clair    : « La pierre sur la plaque ouvre le puits. Une pierre sur chacune des deux plaques
+  //               près de l'arche lève la grille. »
+  // Pour aucun livre : "livres": []
+  "livres": [
+    {
+      "boite": "G5", "titre": "Le porteur d'eau", "auteur": "un ancien habitant",
+      "texte": "Ce qui pèse sur la dalle garde la source ouverte. Ce qu'on retire de la dalle, la source le reprend."
+    },
+    {
+      "boite": "O5", "titre": "Les deux rives", "auteur": "un ancien habitant",
+      "texte": "Devant la porte de fer, deux dalles attendent. Deux poids posés ensemble, et le chemin s'ouvre entre les deux rives."
+    }
+  ],
+
   // ───────────── Prénoms des enfants ─────────────
   "prenoms": {
     "filles": ["Iris", "Maya", "Rose", "Alba", "Nina", "Léa", "Zoé", "Clara", "Jade", "Elsa", "Mila", "Sara"],

@@ -145,6 +145,25 @@ Les habitants de départ (au moins un).
 | `famille.population_max` | 12 | plafond de population |
 | `aide_aux_habitants` | `"neutre"` | `"neutre"` : verbes seuls ; `"guidee"` : actions pré-remplies sur les objets proches |
 
+### `livres`
+
+Livres posés dans les boîtes à livres au début de chaque partie, comme laissés par d'anciens habitants. Les habitants les trouvent avec `READ`, à côté de la boîte.
+
+```jsonc
+"livres": [
+  { "boite": "G5", "titre": "Le porteur d'eau", "auteur": "un ancien habitant",
+    "texte": "Ce qui pèse sur la dalle garde la source ouverte." }
+]
+```
+
+| Clé | Rôle |
+|---|---|
+| `boite` | case d'une boîte à livres de la carte (sinon : erreur au lancement) |
+| `titre`, `texte` | obligatoires ; 600 caractères au plus par texte (l'habitant retient les 300 premiers) |
+| `auteur` | facultatif (« un ancien habitant » par défaut) |
+
+`"livres": []` ou section absente : boîtes vides.
+
 ### `prenoms`
 
 `"prenoms": { "filles": […], "garcons": […] }` : prénoms donnés aux enfants, dans l'ordre.

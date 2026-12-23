@@ -94,7 +94,7 @@ La soif et la faim sont le **moteur de l'urgence**. Dans la fiche, chaque besoin
 | Paramètre | Actuel | Effet |
 |---|---|---|
 | `soif_perte`, `faim_perte`, `toutes_les_minutes` | 2, 1, 30 | Vitesse de l'urgence : 25 h sans boire, 50 h sans manger. Plus lent, ils ont plus de temps pour explorer, parler et comprendre les plaques ; plus rapide, la survie écrase tout le reste. |
-| `portion_rend` | 40 | Combien une gorgée ou une portion soulage. |
+| `portion_rend` | 40 | Combien une gorgée ou une portion soulage. Dans « pierres », `COLLECT` au puits ou au potager fait boire ou manger **sur place** quand le besoin est à 60 ou moins (ou quand les mains sont pleines) ; sinon il emporte une portion. |
 | `portions_portables`, `bonus_panier` | 4, +4 | Ce qu'ils peuvent emporter, donc combien de temps ils peuvent rester loin d'une source. |
 
 Les alertes qui les **réveillent** (soif ou faim à 50, 25 et 10, puis une dernière dans la demi-heure qui précède le zéro) sont codées en dur (§3.3).
@@ -106,7 +106,11 @@ Les alertes qui les **réveillent** (soif ou faim à 50, 25 et 10, puis une dern
 - **`"neutre"`** (actuel) : seulement des verbes génériques (« USE item=<objet que tu portes> target=<case ou objet voisin> »). Personne ne leur souffle « utilise la pioche sur le mur ». C'est ce qui permet de voir s'ils **découvrent** les mécanismes eux-mêmes.
 - **`"guidee"`** : des actions pré-remplies sur les objets proches. Ils réussissent plus vite, mais on ne sait plus si c'est grâce à eux.
 
-### 2.7 Le temps (`monde.jsonc`, `"temps"`)
+### 2.7 Les livres de départ (`monde.jsonc`, `"livres"`)
+
+Des textes posés dans les boîtes à livres au début de chaque partie, comme laissés par d'anciens habitants. C'est **le seul moyen de leur donner un indice sans le mettre dans leurs règles** : ils doivent aller à la boîte, lire, et comprendre. Un texte lu entre dans « CE QUE TU SAIS » (300 premiers caractères). Tu peux jouer sur le niveau de l'indice (lointain, moyen, clair) ou le partager entre les deux boîtes pour les obliger à se le raconter. Format : voir [MONDES.md](MONDES.md#livres).
+
+### 2.8 Le temps (`monde.jsonc`, `"temps"`)
 
 `minutes_par_pas` (5) : la durée d'une action et d'une case de marche. Plus long, c'est moins de décisions par journée (plus rapide, moins cher) mais des réactions plus grossières, par exemple répondre à quelqu'un 15 minutes après au lieu de 5.
 
@@ -146,7 +150,7 @@ C'est le paramètre le plus puissant après le choix du modèle : une phrase ajo
 Il réfléchit quand il n'a **rien à faire**, ou quand il est **réveillé** par :
 - **la soif ou la faim** qui franchit 50, 25 ou 10, puis une dernière alerte dans la demi-heure qui précède le zéro ;
 - **une voix** : au plus une fois par voix toutes les **15 minutes**, et jamais pour une phrase répétée ;
-- **un bruit** (coup de pioche, grille qui bouge) ou un changement qu'il voit (une plaque qui remonte, un couvercle qui se ferme) ;
+- **un bruit** (coup de pioche, grille qui bouge, **clic d'une plaque** à 8 cases au plus) ou un changement qu'il voit (une plaque qui remonte, un couvercle qui se ferme). Dans « pierres », celui qui se tient sur une plaque sent « sous tes pieds, la plaque s'enfonce avec un clic », et une plaque de l'arche fait aussi tressaillir sa grille ;
 - **un obstacle** sur son trajet **sans détour possible**. S'il existe un détour, il le prend sans réfléchir de nouveau ;
 - **la fin d'une tâche**, un refus, une routine interrompue, une proposition de famille.
 
@@ -162,11 +166,11 @@ C'est ce qui donne une continuité à un habitant qui « oublie tout » entre de
 |---|---|---|
 | **Ce que tu sais** | Faits établis (« tu t'es réveillé·e dans ta maison en D8 », texte d'un livre lu…) | les 12 derniers |
 | **Carte connue et lieux mémorisés** | Chaque case vue, chaque objet vu et son dernier état observé | tout |
-| **Notes** | Ce qu'il choisit d'écrire lui-même (champ `memo`) | les 5 dernières (8 gardées) |
-| **Souvenirs** | Toutes les **6 heures de jeu** (minuit, 6 h, midi, 18 h), le modèle relit le **carnet** de la période (ce qu'il a observé, entendu, dit, pensé et tenté) et en écrit un résumé de 2 à 4 phrases, au plus 400 caractères. Ce résumé est écrit avec une température basse (0,3), pour qu'il reste fidèle. | les 6 derniers (12 gardés) |
-| **Événements récents** | Ce qui s'est passé autour de lui | les 6 déjà vus et les 10 nouveaux |
-| **Conversation récente** | Ce qu'il a dit et entendu, les répétitions regroupées (« ×5 »), avec « aucune réponse entendue depuis HH:MM » | les derniers échanges |
-| **Dernières actions** | Ce qu'il a tenté et le résultat | les dernières |
+| **Notes** | Ce qu'il choisit d'écrire lui-même (champ `memo`) | les 5 dernières (8 gardées) ; **3** dans « pierres » |
+| **Souvenirs** | Toutes les **6 heures de jeu** (minuit, 6 h, midi, 18 h), le modèle relit le **carnet** de la période (ce qu'il a observé, entendu, dit, pensé et tenté) et en écrit un résumé de 2 à 4 phrases, au plus 400 caractères. Ce résumé est écrit avec une température basse (0,3), pour qu'il reste fidèle. | les 6 derniers (12 gardés) ; **3** dans « pierres » |
+| **Événements récents** | Ce qui s'est passé autour de lui | les 6 déjà vus (**4** dans « pierres ») et les 10 nouveaux |
+| **Conversation récente** | Ce qu'il a dit et entendu, les répétitions regroupées (« ×5 »), avec « aucune réponse entendue depuis HH:MM » | 8 échanges ; **6** dans « pierres » |
+| **Dernières actions** | Ce qu'il a tenté et le résultat | 6 ; **4** dans « pierres », sans recopier la phrase dite (déjà dans la conversation) |
 
 Règles importantes :
 - **Un habitant n'a jamais accès à la mémoire d'un autre.** Il ne sait de l'autre que ce qu'il en a perçu.

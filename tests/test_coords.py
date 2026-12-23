@@ -42,7 +42,7 @@ def test_viser_la_case_du_puits_par_ses_coordonnees_dit_qu_on_est_assez_pres():
     lina["pos"] = [3, 5]
     eng.update_knowledge(lina)
     msg = eng._start_move(lina, {"action": "MOVE", "target": "E6"})
-    assert "juste à côté de puits (E6)" in msg and "assez près pour agir dessus" in msg
+    assert "juste à côté de puits (E6)" in msg and "c'est d'ici qu'on s'en sert" in msg
 
 
 def test_aucune_coordonnee_x_y_dans_le_prompt_apres_un_trajet():

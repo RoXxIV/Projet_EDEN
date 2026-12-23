@@ -32,7 +32,7 @@ ITEMS = {"pioche": "pickaxe", "panier": "basket", "eau": "water", "nourriture": 
 # Clés autorisées : une faute de frappe est signalée au lieu d'être ignorée en silence.
 KEYS = {
     "": {"nom", "description", "carte", "legende", "noms", "mecanismes", "habitants", "temps", "corps", "sens",
-         "regles", "prenoms"},
+         "regles", "prenoms", "livres"},
     "temps": {"debut", "minutes_par_pas"},
     "corps": {"jauge_max", "toutes_les_minutes", "soif_perte", "faim_perte", "portion_rend",
               "portions_portables", "bonus_panier"},
@@ -42,6 +42,7 @@ KEYS = {
     "regles.pierres": {"pas_par_case"},
     "regles.famille": {"gestation_jours", "autonomie_jours", "adulte_jours", "population_max"},
     "prenoms": {"filles", "garcons"},
+    "livre": {"boite", "titre", "texte", "auteur"},
     "habitant": {"nom", "sexe", "depart", "maison", "objets", "caractere"},
     "caractere": {"curiosite", "prudence", "sociabilite"},
 }
@@ -352,6 +353,24 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
         sc["names_f"] = [str(x) for x in first["filles"]]
     if first.get("garcons"):
         sc["names_m"] = [str(x) for x in first["garcons"]]
+
+    # Livres posés au départ dans les boîtes à livres.
+    sc["books"] = []
+    for n, b in enumerate(data.get("livres") or [], 1):
+        where = f"« livres », n° {n}"
+        if not isinstance(b, dict):
+            raise ScenarioError(f"{where} : un livre s'écrit {{ \"boite\": \"G5\", \"titre\": \"…\", \"texte\": \"…\" }}")
+        check_keys(b, "livre", where)
+        for k in ("boite", "titre", "texte"):
+            if not str(b.get(k) or "").strip():
+                raise ScenarioError(f"{where} : il manque « {k} »")
+        box = by_cell.get(parse_pos(b["boite"], f"{where}, boite", width, height))
+        if not box or box["kind"] != "library":
+            raise ScenarioError(f"{where} : « {b['boite']} » n'est pas une boîte à livres de la carte")
+        if len(str(b["texte"])) > 600:
+            raise ScenarioError(f"{where} : texte trop long ({len(str(b['texte']))} caractères, 600 au plus)")
+        sc["books"].append({"box": box["id"], "title": str(b["titre"]).strip(), "text": str(b["texte"]).strip(),
+                            "author": str(b.get("auteur") or "un ancien habitant").strip()})
 
     sc.pop("wall_x", None)
     return apply_map(sc)

@@ -57,6 +57,9 @@ def system_prompt(sc: dict) -> str:
         return SYSTEM_PROMPT  # scénario de référence V4 : inchangé
     # Bon sens physique : la voix a une portée (sans leur dire qui est où).
     out = SYSTEM_PROMPT_PLATES.replace(
+        "- COLLECT target=<source adjacente> ; CONSUME item=eau|nourriture.\n",
+        "- COLLECT target=<source adjacente> : boire ou manger sur place si tu en as besoin, sinon emporter une "
+        "portion ; CONSUME item=eau|nourriture : consommer une portion que tu portes.\n").replace(
         "\"say\" (phrase courte prononcée à voix haute",
         "\"say\" (une ou deux phrases courtes, 200 caractères au plus, prononcées à voix haute")
     if sc.get("coords") == "lettres":
@@ -335,26 +338,29 @@ def build_observation(eng: Engine, a: dict) -> str:
             L.append(f"Dernière fois que tu as vu {info['name']} : {clock.label(sc, info['step'])} en "
                      f"{eng.cell_name(info['pos'])}.")
 
+    # Monde « pierres » : fiche allégée (moins de notes, souvenirs, événements et actions rappelés).
+    lean = eng.plates_mode()
+    n_notes, n_mems, n_recent, n_convo, n_acts = (3, 3, 4, 6, 4) if lean else (5, 6, 6, 8, 6)
     if a["facts"]:
         L.append("")
         L.append("CE QUE TU SAIS :")
         L.extend(f"- {v}" for v in list(a["facts"].values())[-12:])
     if a["memos"]:
         L.append("TES NOTES :")
-        L.extend(f"- {m}" for m in a["memos"][-5:])
+        L.extend(f"- {m}" for m in a["memos"][-n_notes:])
     mems = a.get("memories") or []
     if mems:
         L.append("TES SOUVENIRS (tes propres résumés, parfois inexacts ; en cas de désaccord, la carte et les "
                  "lieux mémorisés font foi) :")
-        L.extend(f"- {m['label']} : {m['text']}" for m in mems[-6:])
+        L.extend(f"- {m['label']} : {m['text']}" for m in mems[-n_mems:])
     # Les paroles sont regroupées dans CONVERSATION : on ne les répète pas dans les événements.
     speech = {c["line"] for c in a.get("convo") or [] if c.get("line")}
     recent = [e for e in a["recent"] if e not in speech]
     new = [e for e in a["inbox"] if e not in speech]
     L.append("")
     L.append("ÉVÉNEMENTS RÉCENTS (déjà vus) :")
-    L.extend(f"- {e}" for e in recent[-6:]) if recent else L.append("- aucun")
-    convo = conversation_lines(a, step=eng.step)
+    L.extend(f"- {e}" for e in recent[-n_recent:]) if recent else L.append("- aucun")
+    convo = conversation_lines(a, limit=n_convo, step=eng.step)
     if convo:
         L.append("CONVERSATION RÉCENTE (ce que tu as dit et entendu) :")
         L.extend(convo)
@@ -368,8 +374,9 @@ def build_observation(eng: Engine, a: dict) -> str:
     acts = a.get("acts") or []
     if acts:
         L.append("TES DERNIÈRES ACTIONS (avec leur issue) :")
-        for n, x in enumerate(acts):
-            said = f" en disant « {x['say']} »" if x.get("say") else ""
+        for n, x in enumerate(acts[-n_acts:], len(acts) - len(acts[-n_acts:])):
+            # Monde « pierres » : la phrase est déjà dans CONVERSATION RÉCENTE, on ne la répète pas ici.
+            said = (" (en parlant)" if lean else f" en disant « {x['say']} »") if x.get("say") else ""
             res = x["res"] or ("en cours" if n == len(acts) - 1 and (a["task"] or a["queue"]) else "terminé")
             L.append(f"- [{x['t']}] {x['txt']}{said} → {res}")
 
@@ -395,7 +402,10 @@ def applicable_hints(eng: Engine, a: dict) -> list[str]:
         d1 = manhattan(a["pos"], o["pos"])
         if o["kind"] in BLOCKING_KINDS and d1 == 1 and o.get("open", True):
             kind = "eau" if o["kind"] == "well" else "nourriture"
-            hints.append(f"COLLECT target={o['id']} (une portion de {kind})")
+            if eng.plates_mode():
+                hints.append(f"COLLECT target={o['id']} ({'boire' if o['kind'] == 'well' else 'manger'} ou emporter)")
+            else:
+                hints.append(f"COLLECT target={o['id']} (une portion de {kind})")
         if o["kind"] in ("button", "slab") and o["pos"] == a["pos"]:
             hints.append(f"HOLD target={o['id']} until=\"HH:MM\"")
         if o["kind"] == "library" and chebyshev(a["pos"], o["pos"]) <= 1:

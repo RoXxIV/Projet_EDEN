@@ -1,0 +1,84 @@
+"""Livres de départ, boire à la source, « déjà là », clics des plaques, fiche allégée."""
+from pathlib import Path
+
+from eden import world_format
+from eden.engine import Arrived, Engine, new_world
+from eden.prompt import build_observation
+
+MODELE = Path(__file__).resolve().parents[1] / "eden" / "modeles" / "pierres.jsonc"
+
+
+def _eng():
+    return Engine(new_world(world_format.load(MODELE, "pierres"), 42))
+
+
+def test_les_livres_de_depart_sont_dans_les_boites_et_se_lisent():
+    eng = _eng()
+    lina = eng.agent("A")
+    lina["pos"] = [6, 5]                       # G6, à côté de la boîte ouest (G5)
+    listing = eng._do_read(lina, {"target": ""})
+    assert "Le porteur d'eau" in listing and "un ancien habitant" in listing
+    bid = next(b["id"] for b in eng.s["books"].values() if b["box"] == "boite_a_livres_ouest")
+    txt = eng._do_read(lina, {"target": bid})
+    assert "Ce qui pèse sur la dalle" in txt and "autrefois" in txt
+    assert any("Ce qui pèse sur la dalle" in f for f in lina["facts"].values())
+
+
+def test_un_livre_mal_place_est_signale(tmp_path):
+    t = MODELE.read_text(encoding="utf-8").replace('"boite": "G5"', '"boite": "A1"')
+    p = tmp_path / "monde.jsonc"
+    p.write_text(t, encoding="utf-8")
+    try:
+        world_format.load(p, "x")
+        assert False, "aurait dû échouer"
+    except Exception as e:
+        assert "n'est pas une boîte à livres" in str(e)
+
+
+def test_a_la_source_on_boit_quand_on_a_soif_sinon_on_emporte():
+    eng = _eng()
+    lina = eng.agent("A")
+    lina["pos"] = [3, 5]                       # D6, à côté du puits (E6)
+    lina["hydration"] = 30
+    assert "bois directement au puits" in eng._do_collect(lina, {"target": "puits"})
+    assert lina["hydration"] == 70
+    lina["hydration"] = 95
+    assert "Tu prends une portion" in eng._do_collect(lina, {"target": "puits"})
+    for _ in range(3):
+        eng._do_collect(lina, {"target": "puits"})
+    assert "bois directement" in eng._do_collect(lina, {"target": "puits"})   # mains pleines, soif légère
+    assert lina["hydration"] == 100
+
+
+def test_aller_ou_l_on_est_deja_n_est_pas_un_refus():
+    eng = _eng()
+    lina = eng.agent("A")
+    lina["pos"] = [3, 5]
+    eng.update_knowledge(lina)
+    r = eng._start_move(lina, {"action": "MOVE", "target": "puits"})
+    assert isinstance(r, Arrived) and "c'est d'ici qu'on s'en sert" in r
+    eng.apply_decision(lina, {"action": "MOVE", "target": "puits"})
+    assert not any(e["type"] == "refus" for e in eng.events)
+
+
+def test_une_plaque_de_l_arche_fait_clic_et_fait_tressaillir_la_grille():
+    eng = _eng()
+    lina, noe = eng.agent("A"), eng.agent("B")
+    lina["pos"] = [8, 2]                       # I3 : plaque 1, près de l'arche
+    noe["pos"] = [12, 4]                       # à l'est, près de M3, sans voir I3 (mur)
+    lina["inbox"].clear(); noe["inbox"].clear()
+    eng._update_plates()
+    assert any("Sous tes pieds, plaque 1 s'enfonce avec un clic." in m for m in lina["inbox"])
+    assert any("grille tressaute, mais reste baissée" in m for m in lina["inbox"])
+    assert any("clic" in m for m in noe["inbox"])
+    assert not eng.s.get("gate_open")
+
+
+def test_la_fiche_reste_courte():
+    eng = _eng()
+    a = eng.agent("A")
+    for i in range(20):
+        a["memos"].append(f"NOTEX{i} " + "x" * 120)
+        a.setdefault("memories", []).append({"label": f"période {i}", "text": "SOUVX " + "y" * 350})
+    obs = build_observation(eng, a)
+    assert obs.count("NOTEX") == 3 and obs.count("SOUVX") == 3
