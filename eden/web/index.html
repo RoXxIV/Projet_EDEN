@@ -32,6 +32,7 @@
       <div class="pill" v-if="w.arch_open">Arche ouverte</div>
       <div class="pill" v-if="w.gate_open">Grille de l'arche levée</div>
     </template>
+    <button class="rules-btn" @click="showRules = true">📖 Règles</button>
     <div class="spacer"></div>
     <div class="pill state" :class="st.status && st.status.state">{{ stateLabel }}</div>
     <div class="pill model" :title="st.model">{{ st.demo ? 'DÉMO — contrôleur de test' : st.model }}</div>
@@ -275,6 +276,81 @@
       </div>
     </section>
   </main>
+
+  <div class="modal-back" v-if="showRules" @click.self="showRules = false">
+    <div class="modal">
+      <button class="modal-close" @click="showRules = false" title="Fermer (Échap)">✕</button>
+      <h2>Les règles du monde<span v-if="st.monde"> « {{ st.monde }} »</span></h2>
+
+      <template v-if="!w || w.modele === 'pierres' || !w.daily_control">
+        <h3>🌍 Le monde</h3>
+        <p>Une prairie coupée en deux par un grand mur. <b>Lina</b> vit à l'ouest, <b>Noé</b> à l'est.
+          Au départ, aucun des deux ne sait que l'autre existe. Ils sont pilotés par une IA qui ne connaît
+          que ce qu'ils ont vu, entendu ou lu.</p>
+
+        <h3>💧 Survivre</h3>
+        <p>Il faut boire et manger. Sans eau, on tient environ <b>1 jour</b> ; sans nourriture, environ <b>2 jours</b>.
+          Mais chaque côté n'a qu'une ressource : le <b>puits</b> (eau) est chez Lina, le <b>potager</b> (nourriture)
+          est chez Noé. Seuls, ils finissent par mourir.</p>
+
+        <h3>🪨 Plaques et pierres</h3>
+        <p>Il y a quatre plaques au sol. Une plaque s'enfonce quand on pose une pierre dessus (ou quand quelqu'un s'y tient).</p>
+        <ul>
+          <li>Le puits et le potager ne fonctionnent que si <b>leur plaque</b> est enfoncée. Au départ, une pierre est posée dessus.</li>
+          <li>Près de l'arche, au nord, il y a deux plaques, une de chaque côté. Si <b>les deux</b> sont enfoncées en même temps,
+            la grille de l'arche se lève et on peut passer de l'autre côté.</li>
+          <li>Les pierres se déplacent (lentement). Mais retirer la pierre de son puits ou de son potager le ferme.</li>
+        </ul>
+        <p>Personne ne leur explique ce mécanisme : ils voient seulement ce qui se passe (« la plaque remonte »,
+          « la grille se lève ») et doivent comprendre par eux-mêmes.</p>
+
+        <h3>⛏️ Le mur</h3>
+        <p>Lina a une <b>pioche</b>. En frappant plusieurs fois au même endroit du mur, on finit par percer un passage.
+          Noé a un <b>panier</b> qui lui permet de porter plus de provisions.</p>
+
+        <h3>👀 Voir et entendre</h3>
+        <p>On voit à {{ view ? view.vision_radius : 6 }} cases, et pas à travers le mur.
+          On entend jusqu'à {{ view ? view.hearing_radius : 20 }} cases, <b>même à travers le mur</b> :
+          ils peuvent donc se parler sans se voir. Une voix jamais vue reste « une voix inconnue ».</p>
+      </template>
+
+      <template v-else>
+        <h3>🌍 Le monde</h3>
+        <p>Une prairie coupée en deux par un grand mur. <b>Lina</b> vit à l'ouest (avec le puits), <b>Noé</b> à l'est
+          (avec le potager). Au départ, aucun des deux ne sait que l'autre existe.</p>
+        <h3>💧 Survivre</h3>
+        <p>Il faut boire et manger. Sans eau, on tient environ <b>1 jour</b> ; sans nourriture, environ <b>2 jours</b>.</p>
+        <h3>🔔 Le rendez-vous de 18 h</h3>
+        <p>Chaque jour, une alarme sonne à 17 h. À 18 h, il faut que quelqu'un tienne <b>chacun des deux boutons</b>
+          (un de chaque côté), sinon le monde disparaît.</p>
+        <h3>🚪 La sortie</h3>
+        <p>Au nord, une arche et quatre dalles. Pour sortir, il faut quatre adultes de deux générations en même temps sur les dalles :
+          il faut donc avoir des enfants.</p>
+        <h3>⛏️ Le mur</h3>
+        <p>Lina a une pioche : en frappant plusieurs fois au même endroit, on perce un passage. Noé a un panier pour porter plus.</p>
+        <h3>👀 Voir et entendre</h3>
+        <p>On voit à {{ view ? view.vision_radius : 6 }} cases (pas à travers le mur), on entend à {{ view ? view.hearing_radius : 6 }} cases,
+          même à travers le mur.</p>
+      </template>
+
+      <h3>📚 Les boîtes à livres</h3>
+      <p>Il y en a une de chaque côté. <b>Elles sont vides au départ.</b> Un habitant peut y écrire un texte
+        (une découverte, un conseil, un message), et n'importe qui pourra le lire plus tard. C'est leur façon de laisser
+        une trace, ou de transmettre ce qu'ils ont appris à leurs enfants.</p>
+
+      <h3>👶 Famille</h3>
+      <p>Deux adultes côte à côte peuvent décider ensemble d'avoir un enfant. Il naît 2 jours plus tard et devient adulte
+        à 5 jours. Les enfants découvrent le monde comme leurs parents : ils ne savent que ce qu'ils ont appris.</p>
+
+      <h3>♾️ Jamais de fin</h3>
+      <p>S'il reste moins de deux habitants, la partie s'arrête et une nouvelle commence dans le même monde.
+        Fermer EDEN met le monde en pause ; il reprend exactement au même instant au prochain lancement.</p>
+
+      <h3>💬 Sur la carte</h3>
+      <p>Les bulles blanches sont ce qu'ils <b>disent</b> à voix haute. Les bulles violettes en italique sont ce qu'ils
+        <b>pensent</b> : personne d'autre ne les entend.</p>
+    </div>
+  </div>
 </div>
 <script src="vendor/vue.global.prod.js"></script>
 <script src="render.js"></script>

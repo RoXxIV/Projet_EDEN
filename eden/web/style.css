@@ -87,3 +87,14 @@ a { color: var(--accent); }
 .chronicle { background: var(--panel2); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
 .chronicle p { margin: 4px 0; line-height: 1.5; white-space: pre-wrap; }
 .chrono-tools { margin-bottom: 10px; }
+
+.rules-btn { margin-left: 4px; }
+.modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 50; padding: 20px; }
+.modal { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; max-width: 640px; width: 100%;
+  max-height: 88vh; overflow: auto; padding: 18px 24px 20px; line-height: 1.55; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.modal h2 { font-size: 18px; margin: 0 30px 6px 0; color: var(--accent); }
+.modal h3 { font-size: 15px; margin: 16px 0 4px; }
+.modal p { margin: 4px 0; }
+.modal ul { margin: 4px 0; padding-left: 20px; }
+.modal li { margin: 3px 0; }
+.modal-close { position: absolute; top: 12px; right: 12px; padding: 2px 9px; }

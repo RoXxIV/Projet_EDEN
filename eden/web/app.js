@@ -11,7 +11,7 @@ createApp({
   data() {
     return {
       st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView') ?? 1000),
-      showThoughts: localStorage.getItem('eden.showThoughts') !== '0',
+      showThoughts: localStorage.getItem('eden.showThoughts') !== '0', showRules: false,
       selected: null, agent: null,
       events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
       tab: 'chronique', tabs: [
@@ -122,6 +122,8 @@ createApp({
     fmtDur(s) { if (s == null) return '—'; if (s < 60) return s.toFixed(0) + ' s'; if (s < 3600) return (s / 60).toFixed(1) + ' min'; return (s / 3600).toFixed(1) + ' h'; },
   },
   mounted() {
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') this.showRules = false; });
+    if (location.hash === '#regles') this.showRules = true;
     this.fitMap();
     window.addEventListener('resize', () => this.fitMap());
     this.poll();
