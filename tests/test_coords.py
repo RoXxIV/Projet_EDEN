@@ -73,3 +73,16 @@ def test_un_trajet_traverse_l_inconnu_et_contourne_un_obstacle_decouvert():
     # La rangée 12 (y = 11) n'a jamais été vue : le trajet s'y aventure quand même.
     assert eng._start_move(lina, {"action": "MOVE", "target": "D13"}) is None
     assert lina["task"]["path"][-1] == [3, 12]
+
+
+def test_une_destination_recopiee_de_la_ligne_visible_est_comprise():
+    from eden.engine import target_variants
+    assert "puits" in target_variants("puits (puits) en E6")
+    assert "boite_a_livres_ouest" in target_variants("boite_a_livres_ouest (boîte à livres ouest) en G5")
+    st = _world("pierres")
+    eng = Engine(st); lina = eng.agent("A")
+    assert eng.find_object("puits (puits) en E6", lina)["kind"] == "well"
+    lina["pos"] = [10, 2]; eng.update_knowledge(lina)        # K2… voisin de l'arche K1
+    lina["pos"] = [11, 1]
+    msg = eng._start_move(lina, {"action": "MOVE", "target": "K1"})
+    assert "case K1 (K1)" not in str(msg)

@@ -166,6 +166,24 @@ def claimed_name(text: str) -> str | None:
     return None
 
 
+def target_variants(text: str) -> list[str]:
+    """« puits (puits) en E6 » → « puits (puits) en E6 », « puits », « puits » (entre parenthèses)… normalisés."""
+    t = str(text or "").strip()
+    out = [t]
+    m = re.match(r"^(.*?)\s+en\s+[A-Za-z]\d{1,2}\b.*$", t)
+    if m:
+        out.append(m.group(1))
+    for part in list(out):
+        out.append(re.sub(r"\s*\(.*?\)", "", part))
+        out.extend(re.findall(r"\(([^()]*)\)", part))
+    seen, res = set(), []
+    for v in out:
+        n = norm(v)
+        if n and n not in seen:
+            seen.add(n); res.append(n)
+    return res
+
+
 def bresenham(x0, y0, x1, y1):
     pts = []
     dx, dy = abs(x1 - x0), -abs(y1 - y0)
@@ -557,12 +575,14 @@ class Engine:
 
     # --- cibles ------------------------------------------------------------
     def find_object(self, text: str, known_by: dict | None = None) -> dict | None:
-        n = norm(text)
-        for o in self.s["objects"].values():
-            if known_by is not None and o["id"] not in known_by["known_objects"]:
-                continue
-            if n in (norm(o["id"]), norm(o["name"])):
-                return o
+        # Le modèle recopie parfois la ligne VISIBLE telle quelle : « puits (puits) en E6 ».
+        variants = target_variants(text)
+        for n in variants:
+            for o in self.s["objects"].values():
+                if known_by is not None and o["id"] not in known_by["known_objects"]:
+                    continue
+                if n in (norm(o["id"]), norm(o["name"])):
+                    return o
         return None
 
     def find_person(self, text: str, viewer: dict | None = None) -> dict | None:
@@ -986,6 +1006,9 @@ class Engine:
         target = d["target"]
         goals, label, blocked_cell, solid = None, target, None, False
         cell = parse_cell(target)
+        if not cell and not self.find_object(target, a) and not self.find_person(target, a):
+            m = re.search(r"\ben\s+([A-Za-z]\d{1,2})\b", str(target))     # « … en E6 » recopié de VISIBLE
+            cell = parse_cell(m.group(1)) if m else None
         if cell:
             if not self.in_bounds(*cell):
                 return "case hors du monde"
@@ -997,10 +1020,9 @@ class Engine:
                 goals = self.adjacent_cells(cell)
                 blocked_cell = cell
                 # Une case désignée par ses coordonnées peut être celle d'un puits ou d'un potager connu.
-                here = next((o for o in a["known_objects"].values()
-                             if tuple(o["pos"]) == tuple(cell) and o["kind"] in BLOCKING_KINDS), None)
+                here = next((o for o in a["known_objects"].values() if tuple(o["pos"]) == tuple(cell)), None)
                 if here:
-                    solid, label = True, f"{here['name']}"
+                    solid, label = here["kind"] in BLOCKING_KINDS, f"{here['name']}"
         else:
             o = self.find_object(target, a)
             if o:
@@ -1033,13 +1055,16 @@ class Engine:
                                    f"({self.cell_name(blocked_cell)}), et c'est d'ici qu'on s'en sert.")
                 if not blocked_cell:
                     return Arrived(f"Tu es déjà en {self.cell_name(x, y)}, sur {label}.")
+            at = ""
+            if blocked_cell and label != f"case {self.cell_name(blocked_cell)}":
+                at = f" ({self.cell_name(blocked_cell)})"
             if blocked_cell and solid:
                 # Puits, potager… : on ne marche jamais dessus, on s'en sert depuis une case voisine.
-                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label} ({self.cell_name(blocked_cell)}) : "
+                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label}{at} : "
                         f"tu es déjà assez près pour agir dessus d'ici ; on ne se tient pas sur sa case, "
                         f"donc aucun déplacement")
             if blocked_cell:
-                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label} ({self.cell_name(blocked_cell)}) ; "
+                return (f"tu es en {self.cell_name(x, y)}, juste à côté de {label}{at} ; "
                         f"sa case est bloquée : aucun déplacement")
             return f"tu es déjà en {self.cell_name(x, y)}, sur {label} : aucun déplacement"
         a["task"] = {"kind": "move", "path": [list(c) for c in path], "goals": [list(g) for g in goals],
