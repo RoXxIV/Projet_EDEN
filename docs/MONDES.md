@@ -195,3 +195,22 @@ Le rythme choisi dans l'interface est enregistré ici. Pour faire tourner deux m
 ## Le monde « eden » (ancien format)
 
 Le monde `eden` reste dans l'ancien format `monde.json` (clés internes en anglais : `objects`, `founders`, `daily_control`…), comme référence figée de la V4 : boutons à tenir à 18 h, dalles et sortie par l'arche. Ces mécanismes n'existent pas dans le nouveau format.
+
+## Mondes de type « agora »
+
+Un `monde.jsonc` qui contient `"type": "agora"` lance l'**Agora** au lieu d'une carte : des habitants (2 à 12,
+six dans le modèle), sans besoin physique, qui jouent chacun leur tour. Ils peuvent parler dans la salle commune,
+s'écrire en privé, afficher une annonce, tenir un carnet, lire ou publier dans la bibliothèque, et lancer,
+rejoindre ou faire avancer des projets. Modèle commenté : [eden/agora/modele.jsonc](../eden/agora/modele.jsonc).
+
+| Clé | Rôle | Par défaut |
+|---|---|---|
+| `objectif` | point de départ commun, dit à chaque habitant | faire connaissance, choisir un nom et une première règle |
+| `habitants` | liste de `{ "nom", "caractere" }` (à l'écran : la première moitié à gauche, l'autre à droite) | — |
+| `memoire_tous_les_tours` | toutes les N actions d'un habitant, son vécu devient un souvenir court | 8 |
+| `souvenirs_dans_la_fiche` | souvenirs relus à chaque tour | 4 |
+| `salle_dans_la_fiche` | répliques de la salle commune visibles | 12 |
+| `livres` | textes présents au départ : `{ "titre", "texte", "auteur" }` | aucun |
+
+Dans `reglages.json` : `"agora": { "pause_entre_tours_s": 2 }` (pause entre deux tours, pour ménager le PC).
+La partie est dans `agora.db` : la supprimer fait repartir l'Agora de zéro.

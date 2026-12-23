@@ -1,0 +1,31 @@
+// Monde de type « agora » — fichier à modifier à la main (les commentaires « // » sont autorisés).
+// Six habitants, une salle commune, des messages privés, un tableau d'affichage, une bibliothèque commune,
+// des carnets personnels et des projets. Aucun besoin physique : personne n'a faim, soif ni sommeil.
+// Après une modification, relance EDEN. Pour repartir de zéro, supprime agora.db dans ce dossier.
+{
+  "type": "agora",
+  "nom": "agora",
+  "description": "Six agents, une salle commune et des projets. Aucun besoin physique : seulement la vie sociale.",
+
+  // Point de départ commun, dit à chaque habitant. Au-delà, ils sont libres.
+  "objectif": "Vous venez d'arriver dans l'Agora. Faites connaissance, puis choisissez ensemble un nom pour votre communauté et écrivez sa première règle.",
+
+  // Les habitants : un prénom et quelques mots de caractère (rien sur l'amitié, l'amour, les conflits ou l'art).
+  // À l'écran : les trois premiers à gauche, les trois suivants à droite.
+  "habitants": [
+    { "nom": "Inès",    "caractere": "curieuse, directe" },
+    { "nom": "Malik",   "caractere": "calme, réfléchi" },
+    { "nom": "Jeanne",  "caractere": "organisée, aime que les choses avancent" },
+    { "nom": "Théo",    "caractere": "discret, observateur" },
+    { "nom": "Yasmine", "caractere": "enthousiaste, bavarde" },
+    { "nom": "Paul",    "caractere": "sceptique, pose beaucoup de questions" }
+  ],
+
+  // Mémoire : toutes les N actions d'un habitant, son carnet brut devient un souvenir court (persistant).
+  "memoire_tous_les_tours": 8,
+  "souvenirs_dans_la_fiche": 4,     // combien de souvenirs il relit à chaque tour
+  "salle_dans_la_fiche": 12,        // combien de répliques de la salle commune il voit
+
+  // Textes présents dans la bibliothèque au départ (facultatif) : { "titre": "...", "texte": "...", "auteur": "..." }
+  "livres": []
+}

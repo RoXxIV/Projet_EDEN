@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDEN — Agora</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%231b2a1f'/><circle cx='8' cy='8' r='5' fill='none' stroke='%236fbf73' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="agora.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="top">
+    <span class="brand">EDEN <small>Agora</small></span>
+    <span class="pill" v-if="s">« {{ s.monde }} » · ronde {{ s.round }}</span>
+    <span class="pill state" :class="s && s.status.state" v-if="s">{{ s.status.text }}</span>
+    <span class="pill" v-if="s">{{ s.model }}</span>
+    <span class="spacer"></span>
+    <label class="check"><input type="checkbox" v-model="showThoughts"> Pensées</label>
+    <button v-if="s && !s.paused" @click="post('pause')">⏸ Pause</button>
+    <button v-if="s && s.paused" class="primary" @click="post('resume')">▶ Reprendre</button>
+  </header>
+  <div class="goal" v-if="s"><b>Point de départ commun :</b> {{ s.goal }}</div>
+
+  <main class="layout" v-if="s">
+    <section class="side">
+      <agent-card v-for="a in left" :key="a.id" :a="a" :s="s" :show="showThoughts" :sel="sel === a.id" @pick="pick"></agent-card>
+    </section>
+
+    <section class="center">
+      <nav class="tabs">
+        <button v-for="t in tabs" :key="t.id" :class="{ on: tab === t.id }" @click="tab = t.id">
+          {{ t.label }}<span class="count" v-if="t.count">{{ t.count }}</span>
+        </button>
+      </nav>
+
+      <div class="pane" v-if="tab === 'salle'" ref="room">
+        <p class="empty" v-if="!s.room.length">Personne n'a encore parlé.</p>
+        <div class="msg" v-for="m in s.room" :key="m.n">
+          <span class="when">{{ m.t }}</span> <b :style="{ color: color(m.who) }">{{ m.name }}</b> : {{ m.text }}
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'tableau'">
+        <p class="empty" v-if="!s.board.length">Le tableau d'affichage est vide.</p>
+        <div class="note-card" v-for="b in s.board.slice().reverse()" :key="b.n">
+          <div class="meta"><b :style="{ color: color(b.who) }">{{ b.name }}</b> · {{ b.t }}</div>{{ b.text }}
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'projets'">
+        <p class="empty" v-if="!s.projects.length">Aucun projet pour l'instant.</p>
+        <div class="project" v-for="p in s.projects" :key="p.id">
+          <h3>{{ p.title }}</h3>
+          <div class="meta">lancé par {{ p.owner }} ({{ p.t }}) · membres : {{ p.members.join(', ') }}</div>
+          <p>{{ p.text }}</p>
+          <div class="contrib" v-for="(c, i) in p.contrib" :key="i"><span class="when">{{ c.t }}</span> <b>{{ c.name }}</b> : {{ c.text }}</div>
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'biblio'">
+        <p class="empty" v-if="!s.library.length">La bibliothèque est vide.</p>
+        <div class="book" v-for="b in s.library" :key="b.id" @click="openBook(b.id)">
+          <b>« {{ b.title }} »</b> <span class="meta">par {{ b.author }} · {{ b.t }} · lu par {{ b.readers.join(', ') || 'personne' }}</span>
+        </div>
+        <div class="reader" v-if="book">
+          <h3>« {{ book.title }} » <small>par {{ book.author }}</small></h3>
+          <p class="pre">{{ book.text }}</p>
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'prives'">
+        <p class="hint">Les messages privés : chaque habitant ne lit que les siens. Toi, tu vois tout.</p>
+        <p class="empty" v-if="!s.dms.length">Aucun message privé.</p>
+        <div class="msg" v-for="m in s.dms.slice().reverse()" :key="m.n">
+          <span class="when">{{ m.t }}</span> <b :style="{ color: color(m.from) }">{{ m.from_name }}</b> → <b :style="{ color: color(m.to) }">{{ m.to_name }}</b> : {{ m.text }}
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'journal'">
+        <div class="ev" v-for="e in events.slice().reverse()" :key="e.id" :class="e.type" v-show="showThoughts || e.type !== 'pensee'">
+          <span class="when">{{ e.t }}</span> {{ e.text }}
+        </div>
+      </div>
+
+      <div class="pane" v-if="tab === 'regles'">
+        <h3>L'Agora</h3>
+        <ul>
+          <li>{{ s.agents.length }} habitants vivent ensemble. Personne n'a faim, soif ni sommeil, et personne ne meurt.</li>
+          <li>Ils jouent <b>chacun leur tour</b> : un habitant choisit une action, elle se fait tout de suite, puis c'est au suivant, qui a donc vu ce qui vient de se passer. L'ordre tourne à chaque ronde.</li>
+          <li>Ils peuvent parler dans la <b>salle commune</b> (tout le monde entend), écrire un <b>message privé</b>, afficher une annonce sur le <b>tableau</b>, écrire dans leur <b>carnet</b> (privé), lire ou publier un texte dans la <b>bibliothèque</b>, lancer, rejoindre ou faire avancer un <b>projet</b>, ou attendre.</li>
+          <li>Seul leur point de départ commun leur est donné (en haut de la page). Rien ne leur est dit sur l'amitié, l'amour, les conflits ou l'art.</li>
+          <li>Mémoire : toutes les {{ memEvery }} actions d'un habitant, ce qu'il a vécu devient un court souvenir, qu'il garde.</li>
+          <li>Fermer la fenêtre arrête l'Agora ; la relancer reprend au même tour.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="side">
+      <agent-card v-for="a in right" :key="a.id" :a="a" :s="s" :show="showThoughts" :sel="sel === a.id" @pick="pick"></agent-card>
+    </section>
+  </main>
+  <p class="empty" v-else>Connexion à l'Agora…</p>
+
+  <div class="modal-back" v-if="detail" @click.self="detail = null">
+    <div class="modal">
+      <button class="modal-close" @click="detail = null">✕</button>
+      <h2>{{ detail.name }} <small>{{ detail.traits }}</small></h2>
+      <h3>Souvenirs</h3>
+      <p class="empty" v-if="!detail.memories.length">Pas encore de souvenir.</p>
+      <div class="mem" v-for="(m, i) in detail.memories.slice().reverse()" :key="'m' + i"><span class="when">{{ m.t }}</span> {{ m.text }}</div>
+      <h3>Carnet</h3>
+      <p class="empty" v-if="!detail.notes.length">Carnet vide.</p>
+      <div class="mem" v-for="(n, i) in detail.notes.slice().reverse()" :key="'n' + i"><span class="when">{{ n.t }}</span> {{ n.text }}</div>
+      <h3>Dernières actions</h3>
+      <div class="mem" v-for="(x, i) in detail.acts.slice().reverse()" :key="'a' + i"><span class="when">{{ x.t }}</span> {{ x.txt }} → {{ x.res }}</div>
+      <details v-if="detail.last_call">
+        <summary>Fiche envoyée au modèle (dernière décision, {{ detail.last_call.tokens_in }} jetons, {{ detail.last_call.latency.toFixed(1) }} s)</summary>
+        <pre>{{ detail.last_call.prompt }}</pre>
+        <b>Réponse brute</b>
+        <pre>{{ detail.last_call.raw }}</pre>
+      </details>
+    </div>
+  </div>
+</div>
+<script src="vendor/vue.global.prod.js"></script>
+<script src="agora.js"></script>
+</body>
+</html>
