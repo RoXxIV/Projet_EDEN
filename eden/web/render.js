@@ -179,6 +179,24 @@
     ctx.restore();
   }
 
+  // Trace le contour d'un ensemble de cases (« x,y ») ; les bords de la carte ne sont pas tracés.
+  function outline(ctx, cells, W, H, color, width, dash) {
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = 'square';
+    ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 3;
+    ctx.beginPath();
+    const has = (x, y) => cells.has(x + ',' + y);
+    cells.forEach(k => {
+      const [x, y] = k.split(',').map(Number), X = M + x * T, Y = M + y * T;
+      if (y > 0 && !has(x, y - 1)) { ctx.moveTo(X, Y); ctx.lineTo(X + T, Y); }
+      if (y < H - 1 && !has(x, y + 1)) { ctx.moveTo(X, Y + T); ctx.lineTo(X + T, Y + T); }
+      if (x > 0 && !has(x - 1, y)) { ctx.moveTo(X, Y); ctx.lineTo(X, Y + T); }
+      if (x < W - 1 && !has(x + 1, y)) { ctx.moveTo(X + T, Y); ctx.lineTo(X + T, Y + T); }
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function wrapText(ctx, text, maxW, maxLines) {
     const words = text.split(/\s+/), lines = [];
     let cur = '';
@@ -274,16 +292,16 @@
       }
     }
 
-    if (v.perspective && v.hearing_radius) {
+    if (v.perspective) {
       const me = v.agents.find(a => a.id === v.perspective.id);
       if (me) {
-        const cx = M + me.pos[0] * T + 16, cy = M + me.pos[1] * T + 16, r = v.hearing_radius * T + T / 2;
-        ctx.save();
-        ctx.beginPath(); ctx.rect(M, M, W * T, H * T); ctx.clip();
-        ctx.setLineDash([7, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255, 220, 120, .85)';
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-        label(ctx, 'ouïe : ' + v.hearing_radius + ' cases (traverse le mur)', cx, Math.max(14, cy - r + 14), 'rgba(80,60,10,.85)', '#ffe9a8');
+        // Limite de l'ouïe : les cases à portée de voix (cercle, le mur ne l'arrête pas).
+        const r = v.hearing_radius || 0, hear = new Set();
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+          if ((x - me.pos[0]) ** 2 + (y - me.pos[1]) ** 2 <= r * r) hear.add(x + ',' + y);
+        outline(ctx, hear, W, H, '#ffd75e', 2, [7, 5]);
+        // Limite de la vue : les cases réellement visibles (le mur coupe la vue).
+        outline(ctx, new Set(v.perspective.visible), W, H, '#4fe3ff', 3, []);
       }
     }
 

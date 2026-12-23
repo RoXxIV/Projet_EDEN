@@ -68,6 +68,8 @@
       </div>
       <div class="caption" v-if="view && view.perspective">
         Ce que perçoit {{ view.perspective.name }} : zones sombres inconnues, voilées hors de vue.
+        <span class="lim vue">limite de la vue ({{ view.vision_radius }} cases, arrêtée par le mur)</span>
+        <span class="lim ouie">limite de l'ouïe ({{ view.hearing_radius }} cases, traverse le mur)</span>
       </div>
       <div class="controls">
         <button @click="ctl('pause')" v-if="!st.paused">⏸ Pause</button>

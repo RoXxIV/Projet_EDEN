@@ -124,3 +124,7 @@ a { color: var(--accent); }
 .map-frame canvas { width: auto; }
 .world-state { display: flex; flex-wrap: wrap; gap: 6px; }
 .world-state .pill { white-space: normal; }
+.caption .lim { margin-left: 12px; white-space: nowrap; }
+.caption .lim::before { content: ''; display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; }
+.caption .lim.vue::before { border-top: 3px solid #4fe3ff; }
+.caption .lim.ouie::before { border-top: 2px dashed #ffd75e; }
