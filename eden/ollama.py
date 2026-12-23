@@ -22,6 +22,10 @@ class OllamaClient:
             "num_ctx": cfg.get("num_ctx", 4096),
             "num_predict": cfg.get("num_predict", 200),
         }
+        # Réglages d'échantillonnage facultatifs : absents, Ollama prend ceux du modèle (« ollama show <modèle> »).
+        for key in ("top_p", "top_k", "min_p", "repeat_penalty", "presence_penalty", "frequency_penalty", "seed"):
+            if cfg.get(key) is not None:
+                self.options[key] = cfg[key]
         if "use_mmap" in cfg:  # false : pas de copie du modèle en RAM quand il tient entièrement sur le GPU
             self.options["use_mmap"] = bool(cfg["use_mmap"])
         # Réflexion de qwen3 : la réflexion compte dans la longueur produite et dans la fenêtre de lecture.

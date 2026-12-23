@@ -46,3 +46,11 @@ def test_le_nom_qu_une_voix_se_donne():
     assert claimed_name("Je suis à D8, près du puits.") is None
     assert claimed_name("Je suis content de t'entendre.") is None
     assert towards("ouest") == "vers l'ouest" and towards("nord-est") == "vers le nord-est"
+
+
+def test_les_reglages_d_echantillonnage_sont_transmis_a_ollama():
+    from eden.config import DEFAULT_CONFIG
+    from eden.ollama import OllamaClient
+    c = OllamaClient({**DEFAULT_CONFIG["ollama"], "top_p": 0.8, "min_p": 0, "presence_penalty": 1.5})
+    assert c.options["top_p"] == 0.8 and c.options["min_p"] == 0 and c.options["presence_penalty"] == 1.5
+    assert "top_k" not in OllamaClient(dict(DEFAULT_CONFIG["ollama"])).options   # absent : valeur du modèle
