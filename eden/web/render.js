@@ -123,6 +123,19 @@
     else if (it.kind === 'food') { px(ctx, x, y, 6, 6, '#e8892d'); px(ctx, x + 2, y - 2, 2, 2, '#4fae3e'); }
     else if (it.kind === 'pickaxe') { px(ctx, x, y + 4, 12, 2, '#7c5632'); px(ctx, x + 9, y, 3, 9, '#c0c3cc'); }
     else if (it.kind === 'basket') { px(ctx, x, y + 2, 10, 6, '#c89a52'); px(ctx, x + 2, y - 1, 6, 3, '#a87b3a'); }
+    else if (it.kind === 'stone') {
+      const cx = M + it.pos[0] * T + (it.carried ? 25 : 16), cy = M + it.pos[1] * T + (it.carried ? 24 : 17), r = it.carried ? 7 : 10;
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(cx + 1, cy + r - 1, r, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8a8478'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#a9a396'; ctx.beginPath(); ctx.arc(cx - r / 3, cy - r / 3, r / 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function shut(ctx, gx, gy) {
+    const x = M + gx * T, y = M + gy * T;
+    ctx.fillStyle = 'rgba(70,70,78,.85)'; ctx.fillRect(x + 3, y + 3, T - 6, T - 6);
+    ctx.strokeStyle = '#2a2b31'; ctx.lineWidth = 2;
+    for (let i = 7; i < T - 3; i += 6) { ctx.beginPath(); ctx.moveTo(x + i, y + 4); ctx.lineTo(x + i, y + T - 4); ctx.stroke(); }
   }
 
   function person(ctx, a, idx) {
@@ -208,9 +221,10 @@
     for (const o of v.objects) {
       const [x, y] = o.pos;
       if (o.kind === 'house') house(ctx, x, y, o.id.includes('ouest') ? '#b8432f' : '#2f6fb8');
-      else if (o.kind === 'well') well(ctx, x, y);
-      else if (o.kind === 'garden') garden(ctx, x, y);
+      else if (o.kind === 'well') { well(ctx, x, y); if (o.open === false) shut(ctx, x, y); }
+      else if (o.kind === 'garden') { garden(ctx, x, y); if (o.open === false) shut(ctx, x, y); }
       else if (o.kind === 'button' || o.kind === 'slab') plate(ctx, x, y, (holders[o.id] || []).length > 0, o.kind);
+      else if (o.kind === 'plate') plate(ctx, x, y, !!o.pressed, 'slab');
       else if (o.kind === 'library') library(ctx, x, y);
       else if (o.kind === 'arch') arch(ctx, x, y, v.arch_open);
     }

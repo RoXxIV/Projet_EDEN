@@ -31,6 +31,11 @@ def label(sc: dict, step: int) -> str:
     return f"jour {day(sc, step)}, {hhmm(minute_of_day(sc, step))}"
 
 
+def duration(minutes: int) -> str:
+    minutes = max(0, int(minutes))
+    return f"{minutes // 60} h {minutes % 60:02d}" if minutes >= 60 else f"{minutes} min"
+
+
 def steps_per_day(sc: dict) -> int:
     return MIN_PER_DAY // sc["minutes_per_step"]
 
@@ -57,11 +62,13 @@ def parse_hhmm(text: str) -> int | None:
     return h * 60 + mn
 
 
-def parse_until(sc: dict, step: int, value) -> int:
+def parse_until(sc: dict, step: int, value, strict: bool = False) -> int:
     """Convertit une échéance en numéro de pas (borne de fin exclusive).
 
     Formats acceptés : "18:05", "18h05", "jour 2 18:05", {"day": 2, "time": "18:05"},
-    "+30" ou "dans 2 h". Une heure seule désigne sa prochaine occurrence.
+    "+30" ou "dans 2 h". Une heure seule désigne sa prochaine occurrence ; avec strict=True
+    (décision directe d'un habitant), une heure seule déjà passée aujourd'hui est refusée :
+    le passage au lendemain doit être écrit avec son jour.
     Lève ValueError si l'échéance est absente, passée ou à plus de 24 h.
     """
     now_abs = abs_minute(sc, step)
@@ -91,6 +98,10 @@ def parse_until(sc: dict, step: int, value) -> int:
                 today = (now_abs // MIN_PER_DAY) * MIN_PER_DAY
                 target_abs = today + t
                 if target_abs <= now_abs:
+                    if strict:
+                        tomorrow = now_abs // MIN_PER_DAY + 2
+                        raise ValueError(f"« {value} » est déjà passé aujourd'hui (il est {hhmm(now_abs)}) ; "
+                                         f"pour demain, écris \"jour {tomorrow} {hhmm(t)}\"")
                     target_abs += MIN_PER_DAY
     else:
         raise ValueError("échéance manquante")

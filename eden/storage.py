@@ -96,6 +96,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(decisions)")}
+        if "prompt" not in cols:  # V5 : contexte privé exact de chaque décision (traçabilité de l'audit)
+            self.db.execute("ALTER TABLE decisions ADD COLUMN prompt TEXT")
 
     def close(self):
         with self.lock:
@@ -159,10 +162,10 @@ class Store:
                       json.dumps(e["data"], ensure_ascii=False) if e.get("data") else None) for e in events])
                 db.executemany(
                     "INSERT INTO decisions(world_id, step, agent, decision, error, raw, controller, latency, "
-                    "tokens_in, tokens_out, calls) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "tokens_in, tokens_out, calls, prompt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     [(wid, d["step"], d["agent"], json.dumps(d["decision"], ensure_ascii=False) if d.get("decision") else None,
                       d.get("error"), d.get("raw"), d.get("controller"), d.get("latency", 0), d.get("tokens_in", 0),
-                      d.get("tokens_out", 0), d.get("calls", 0)) for d in decisions])
+                      d.get("tokens_out", 0), d.get("calls", 0), d.get("prompt")) for d in decisions])
                 step_day = _day_of_step(state, state["step"] - 1)
                 db.execute("INSERT INTO days(world_id, day) VALUES (?,?) ON CONFLICT DO NOTHING", (wid, step_day))
                 db.execute(

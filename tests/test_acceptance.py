@@ -458,34 +458,31 @@ def test_un_habitant_voit_ce_qu_il_a_dit_et_la_conversation(eng):
     assert "en disant « Bonjour, je suis Lina, qui es-tu ? »" in obs_a
     assert "CONVERSATION RÉCENTE" in obs_a
     assert "Toi : « Bonjour, je suis Lina" in obs_a
-    assert "voix inconnue (vers le est) : « Je m'appelle Noé" in obs_a
+    assert "voix 1, inconnue (vers le est) : « Je m'appelle Noé" in obs_a
     # la parole n'est pas recopiée une seconde fois dans les événements
     assert obs_a.count("Je m'appelle Noé") == 1
 
 
-def test_une_redite_est_retenue_et_un_echo_ne_reveille_pas(eng):
+def test_une_redite_est_livree_sans_reveiller_et_signalee_au_locuteur(eng):
     teleport(eng, "A", (9, 7))
     teleport(eng, "B", (11, 7))
     phrase = "Je t'entends. Je suis ici, près du mur. Je veux t'aider à vérifier les boutons avec toi."
     _talk_step(eng, {"A": phrase})
     assert eng.agent("B")["wake"]
     eng.agent("B")["wake"] = False
-    # A redit presque la même chose : sa phrase est retenue, B n'entend rien de nouveau
+    # A redit presque la même chose : la phrase est prononcée (un nouvel auditeur pourrait l'entendre),
+    # mais elle ne réveille pas B, qui la reçoit quand même.
     ev = _talk_step(eng, {"A": phrase.replace("près du mur", "près de ce mur")})
-    assert any(e["type"] == "refus" and "parole retenue" in e["text"] for e in ev)
-    assert sum(e["type"] == "parole" for e in ev) == 0
-    # B recopie ce qu'il vient d'entendre : retenu aussi
-    ev = _talk_step(eng, {"B": phrase})
-    assert any(e["type"] == "refus" and "répéter" in e["text"] for e in ev)
-    # Une redite venant d'une autre bouche que la sienne ne réveille pas l'auditeur
-    b = eng.agent("B")
-    b["convo"] = [{"step": 0, "t": "08:00", "who": "A", "label": "x", "text": "Viens au nord, près des dalles !",
-                   "self": False, "line": None}]
-    a = eng.agent("A")
-    a["convo"] = []
-    b["wake"] = False
-    _talk_step(eng, {"A": "Viens au nord, près des dalles !!"})
+    assert sum(e["type"] == "parole" for e in ev) == 1
     assert not eng.agent("B")["wake"]
+    assert any("près de ce mur" in line for line in eng.agent("B")["inbox"])
+    # Troisième redite sans réponse : le locuteur en est informé et TALK sort des suggestions une heure
+    ev = _talk_step(eng, {"A": phrase})
+    assert any(e["type"] == "repetition" for e in ev)
+    from eden.prompt import applicable_hints
+    assert "TALK" not in applicable_hints(eng, eng.agent("A"))
+    eng.s["step"] += 13
+    assert "TALK" in applicable_hints(eng, eng.agent("A"))
 
 
 def test_apres_avoir_parle_on_ecoute_au_lieu_de_reparler_aussitot(eng):

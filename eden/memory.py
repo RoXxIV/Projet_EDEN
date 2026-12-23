@@ -14,13 +14,28 @@ KEEP = 12
 MAX_CHARS = 520
 
 SYSTEM = (
-    "Tu es la mémoire d'un habitant. On te donne son carnet brut d'une période : ce qu'il a vu, fait, dit, "
-    "entendu et pensé. Écris le souvenir qu'il en garde, à la première personne (« j'ai… »), en français, en "
-    "2 à 4 phrases, 400 caractères au plus. Garde ce qui compte pour la suite : lieux et objets découverts, "
-    "personnes ou voix rencontrées et ce qu'elles ont vraiment dit, accords et promesses, dangers, ce qui a "
-    "marché ou échoué, questions restées sans réponse. Résume les répétitions en une fois. N'invente rien. "
-    "Réponds seulement par le souvenir, sans titre."
+    "Tu es la mémoire d'un habitant. On te donne ses faits sûrs et son carnet brut d'une période. Chaque ligne "
+    "du carnet a un niveau : « Observé » et « Perçu » sont des faits ; « Entendu » est une parole d'autrui, vraie "
+    "ou fausse ; « Je pense » est une interprétation ; « J'essaie : X → issue » est une tentative et son "
+    "résultat (sans « → », elle n'a pas abouti : ne la présente pas comme faite). Écris le souvenir qu'il en "
+    "garde, à la première personne (« j'ai… »), en français, en 2 à 4 phrases, 400 caractères au plus. Garde "
+    "ce qui compte pour la suite : lieux et objets découverts, voix rencontrées et ce qu'elles ont dit (en "
+    "précisant que c'est entendu), ce qui a marché ou échoué, questions restées sans réponse. Ne contredis "
+    "jamais les faits sûrs : ne dis pas que tu ignores un lieu qui y figure. Résume les répétitions en une "
+    "fois. N'invente rien. Réponds seulement par le souvenir, sans titre."
 )
+
+
+def facts(engine, a: dict) -> str:
+    """Faits sûrs : ce que l'habitant a vu de ses yeux (positions et derniers états observés)."""
+    lines = []
+    for oid, o in sorted(a.get("known_objects", {}).items()):
+        st = engine.state_word(o)
+        lines.append(f"- {o['name']} en {o['pos'][0]},{o['pos'][1]}" + (f" ({st} lors de ta dernière observation)"
+                                                                       if st else ""))
+    for pid, p in sorted(a.get("known_people", {}).items()):
+        lines.append(f"- tu as vu {p['name']} ({p['desc']}), la dernière fois en {p['pos'][0]},{p['pos'][1]}")
+    return "\n".join(lines) or "- aucun"
 
 
 def period_label(sc: dict, step: int) -> str:
@@ -76,6 +91,7 @@ def consolidate(engine, client=None, log=print) -> int:
             sex = "une femme" if a["sex"] == "F" else "un homme"
             messages = [{"role": "system", "content": SYSTEM},
                         {"role": "user", "content": f"Habitant : {a['name']}, {sex}. Période : {label}.\n\n"
+                                                    f"Faits sûrs (vus de ses yeux) :\n{facts(engine, a)}\n\n"
                                                     f"Carnet :\n{carnet(a)}\n\nÉcris maintenant son souvenir."}]
             r = client.chat(messages, None, options={"num_predict": 220, "temperature": 0.3})
             text = clip(" ".join(r["content"].split()))

@@ -38,7 +38,6 @@ class OllamaController:
             meta["raw"] = r["content"]
             try:
                 d = parse_decision(r["content"])
-                return {"decision": d, "meta": meta}
             except DecisionError as e:
                 error = str(e) + (" (réponse tronquée)" if r["truncated"] else "")
                 messages = messages + [
@@ -47,6 +46,18 @@ class OllamaController:
                                                 "JSON valide avec un champ \"action\", sans texte autour, "
                                                 "en restant bref."},
                 ]
+                continue
+            # Erreur de forme corrigeable (échéance ambiguë) : on redemande sans consommer de pas.
+            problem = eng.precheck(a, d) if attempt == 0 else None
+            if problem:
+                meta["precheck"] = problem
+                messages = messages + [
+                    {"role": "assistant", "content": r["content"][:400]},
+                    {"role": "user", "content": f"Décision non appliquée : {problem}. Le temps n'a pas avancé. "
+                                                "Réponds à nouveau par un seul objet JSON."},
+                ]
+                continue
+            return {"decision": d, "meta": meta}
         return {"error": error, "meta": meta}
 
 
@@ -157,7 +168,7 @@ class StrategyController:
             return {"action": "CONSUME", "item": "nourriture"}
         idle = {"action": "WAIT", "until": "+15"}
 
-        role = {"A": "bouton_ouest", "B": "bouton_est"}.get(a["id"])
+        role = {"A": "bouton_ouest", "B": "bouton_est"}.get(a["id"]) if eng.rule("daily_control") else None
         if role and 15 * 60 + 30 <= mod < 18 * 60 + 5:
             btn = s["objects"][role]
             if pos == tuple(btn["pos"]):
@@ -185,6 +196,8 @@ class StrategyController:
         for kind, have, src in (("water", water, "puits"), ("food", food, "potager")):
             if have < want and eng.portions(a["id"]) < eng.capacity(a["id"]):
                 o = s["objects"][src]
+                if not o.get("open", True):
+                    continue
                 if manhattan(pos, o["pos"]) == 1:
                     return {"action": "COLLECT", "target": src}
                 if src in a["known_objects"] or s["wall"]["open"] or a["side"] == ("ouest" if src == "puits" else "est"):

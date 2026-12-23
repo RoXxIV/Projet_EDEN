@@ -92,7 +92,7 @@ _FIELD_SCHEMA = {
 }
 _OPTIONAL_BY_ACTION = {
     "HOLD": ["until"], "WAIT": ["until"], "READ": ["target"], "PLAN": ["start", "daily"],
-    "ACCEPT": ["target"], "DECLINE": ["target"], "WITHDRAW": ["target"],
+    "ACCEPT": ["target"], "DECLINE": ["target"], "WITHDRAW": ["target"], "DROP": ["target"],
 }
 
 

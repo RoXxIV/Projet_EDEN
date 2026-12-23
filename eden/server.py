@@ -35,8 +35,12 @@ def view_payload(state: dict, perspective: str | None = None) -> dict:
         "width": sc["width"], "height": sc["height"], "cells": cells,
         "hits": state["wall"]["hits"], "open": state["wall"]["open"], "hits_to_open": sc["hits_to_open"],
         "objects": list(state["objects"].values()),
-        "items": [i for i in state["items"].values() if i["holder"] is None],
-        "agents": agents, "holders": state.get("last_holders", {}), "arch_open": state["arch_open"],
+        "items": [i for i in state["items"].values() if i["holder"] is None]
+                 + [{"id": i["id"], "kind": i["kind"], "holder": i["holder"], "pos": state["agents"][i["holder"]]["pos"],
+                     "carried": True} for i in state["items"].values()
+                    if i["kind"] == "stone" and i["holder"] in state["agents"]],
+        "agents": agents, "holders": state.get("last_holders", {}),
+        "arch_open": state["arch_open"] or bool(state.get("gate_open")),
         "speech": [s for s in state.get("speech_log", []) if s["step"] >= state["step"] - 6],
         "clock": clock.label(sc, state["step"]), "step": state["step"], "world": state["world_id"],
         "hearing_radius": sc["hearing_radius"], "vision_radius": sc["vision_radius"],
@@ -99,6 +103,10 @@ def status_payload(runner) -> dict:
         "buttons": {o["id"]: bool(holders.get(o["id"])) for o in state["objects"].values() if o["kind"] == "button"},
         "slabs": {o["id"]: bool(holders.get(o["id"])) for o in state["objects"].values() if o["kind"] == "slab"},
         "arch_open": state["arch_open"], "ended": state["ended"], "outcome": state["outcome"],
+        "scenario": sc.get("name", "eden"), "daily_control": eng.rule("daily_control"),
+        "gate_open": bool(state.get("gate_open")),
+        "plates": {o["id"]: bool(o.get("pressed")) for o in state["objects"].values() if o["kind"] == "plate"},
+        "resources": {o["id"]: bool(o.get("open", True)) for o in state["objects"].values() if o.get("plate")},
         "end_reason": state["end_reason"], "milestones": {k: (clock.label(sc, v) if isinstance(v, int) and k not in
                                                               ("births", "controls_ok") and v is not None else v)
                                                           for k, v in state["milestones"].items()},

@@ -1,125 +1,102 @@
-# Projet EDEN
+# EDEN
 
-Simulation locale : deux habitants pilotés par un modèle Ollama doivent survivre, se rencontrer et, peut-être, fonder une famille pour sortir de leur monde. Vous observez. Aucun compte, aucune clé API, aucun service payant.
+**Une expérience de simulation multi-agents locale : deux habitants pilotés par un petit modèle de langage tentent de survivre de part et d'autre d'un mur, sans qu'on leur explique les règles de leur monde.**
 
-## Lancer
+EDEN observe ce qu'un LLM de 8 milliards de paramètres, qui tourne sur une carte graphique grand public, comprend d'un monde physique simple. Il ne connaît que ce qu'il a lui-même vu, entendu ou essayé. Tout tourne en local avec [Ollama](https://ollama.com) : aucun compte, aucune clé d'API, aucun service payant.
 
-**Double-cliquez sur `EDEN.exe`.**
+> **Statut : prototype de recherche personnelle.** Les règles, le moteur et les prompts changent d'une version à l'autre. Les résultats observés sont décrits avec leurs limites dans [`RAPPORT_TECHNIQUE_EDEN.md`](RAPPORT_TECHNIQUE_EDEN.md) et [`Audit_EDEN.md`](Audit_EDEN.md).
 
-- Une fenêtre console s'ouvre (le journal du monde), puis l'interface s'ouvre dans le navigateur : <http://127.0.0.1:8765>.
-- **Le monde vit tant que la fenêtre est ouverte.** Fermez-la pour l'arrêter.
-- **Au prochain lancement, il reprend au pas exact où il s'était arrêté** : l'état est sauvegardé à chaque pas de 5 minutes virtuelles.
-- **Jamais de fin** : si le monde disparaît (rendez-vous de 18 h manqué, décès…), il est archivé et un nouveau monde démarre 20 s plus tard. Si l'arche s'ouvre, le monde continue et chacun choisit de partir ou de rester.
-- Relancer l'exe alors qu'il tourne déjà rouvre simplement l'interface.
+## Le monde
 
-Ollama doit être installé. EDEN essaie de le démarrer s'il ne répond pas et télécharge le modèle s'il manque. Si Ollama tombe en cours de route, la partie est **gelée** (aucune décision n'est inventée) et reprend dès qu'il revient.
+Une carte de 21 × 15 cases, coupée en deux par un mur de pierre.
 
-### Démo sans IA
+- **À l'ouest**, Lina : une maison, un **puits** (l'eau) et une **pioche**.
+- **À l'est**, Noé : une maison, un **potager** (la nourriture) et un **panier**. **Noé n'a pas d'eau.**
+- Toutes les 30 minutes de jeu, la faim et la soif augmentent. Sans eau, on tient 25 h.
 
-`EDEN.exe --demo` (port 8766, base séparée `eden_demo.db`) : les habitants sont pilotés par un **contrôleur de test qui connaît la solution**. Cela sert à voir une partie complète et gagnante en quelques minutes, et à vérifier le moteur. Ce n'est pas une expérience.
+Dans le scénario actuel, **`pierres`** :
 
-## Interface
+- Le puits et le potager ne sont ouverts que si **leur plaque est chargée**. Au départ, une grosse pierre repose sur chacune.
+- Au nord, une **arche** dans le mur est fermée par une grille. Elle se lève quand **ses deux plaques**, une de chaque côté, sont chargées en même temps.
+- Une plaque se charge avec une pierre ou en se tenant dessus. Une pierre peut se faire rouler, lentement.
+- Amener sa pierre à l'arche **ferme sa propre ressource**. L'autre voie consiste à frapper quatre fois la même case du mur à la pioche.
 
-- **Bandeau** : monde, jour et heure, prochain contrôle, état des boutons, état de la simulation et modèle utilisé.
-- **Vue du dessus** : le bouton « 📸 Générer la vue » fige le monde à l'instant du clic, en pixel art généré par le code. Le menu permet de voir **ce que perçoit un habitant** (zones inconnues dans le noir, zones mémorisées voilées). Un clic sur un habitant de la carte bascule sur sa perception. Le menu « Actualisation » redessine la vue toute seule (0,5 s, 1 s par défaut, 2 s, 10 s, ou arrêt pour une vue figée). Le choix est mémorisé par le navigateur.
-- **Habitants** : jauges, âge, activité, inventaire, alertes, « réfléchit… » pendant que le modèle décide, et 💭 la dernière **pensée** du personnage.
-- **Pensées** : chaque décision contient une phrase intérieure (`pensee`) que personne d'autre dans le monde n'entend. Elles apparaissent dans le journal (type « pensee »). C'est ce que le personnage *dit* penser, pas le raisonnement interne du modèle.
-- **Chronique** (onglet par défaut) : à minuit et à la fin de chaque monde, un **chroniqueur hors jeu** (le même modèle) relit le journal de la journée et en écrit un résumé de 5 à 8 phrases. Le bouton « Résumer la journée en cours » en demande un immédiatement. Le chroniqueur n'agit pas sur le monde et rien n'est renvoyé aux habitants. Pour le désactiver : `"chronicle": false` dans la section `simulation` de `config.json`.
-- **Mémoire des habitants** : chacun tient un carnet de ce qu'il a lui-même vu, fait, dit, entendu et pensé. Toutes les 6 h de jeu (minuit, 6 h, midi, 18 h), le modèle condense ce carnet en un **souvenir** de 2 à 4 phrases à la première personne. Les 6 derniers souvenirs sont rappelés dans chaque prompt (« TES SOUVENIRS ») et visibles dans l'onglet Habitant. Coût : environ 3 à 7 s par habitant toutes les 6 h. Pour la désactiver : `"memory": false` dans la section `simulation` de `config.json`.
-- **Conversation** : chaque habitant voit ce qu'il a dit et entendu récemment (« CONVERSATION RÉCENTE »), les redites étant regroupées. Une phrase presque identique à l'une de ses trois dernières, ou recopiée sur ce qu'il vient d'entendre, est **retenue** (événement « refus », parole non prononcée). Après avoir parlé, l'habitant écoute 15 min. Une redite de l'autre ne le réveille pas.
-- **Journal** : filtrable par habitant et par type d'événement.
-- **Onglets** :
-  - Habitant : traits, famille, connaissances, notes, routines, carte mentale, **prompt exact envoyé au modèle et réponse brute**, dernières décisions.
-  - Généalogie.
-  - Statistiques : appels, latence, tokens, erreurs, temps réel par jour simulé.
-  - Mondes et branches : historique, export, instantanés et **bifurcation** (le monde d'origine est conservé tel quel).
-  - Règles : le rappel des règles du jeu.
-- **Commandes** : pause et reprise, +5 min, +1 h, rythme (de « maximum » à « 1 jour = 3 h »), sauvegarde manuelle, export JSONL, bilan CSV.
+**Personne ne l'explique aux habitants.** Ils ne perçoivent que des effets : « la plaque remonte », « un couvercle se referme sur le puits », « la grille se lève ». La question de l'expérience : comprennent-ils le mécanisme, se parlent-ils à travers le mur, coopèrent-ils, avant que Noé meure de soif ?
 
-## Où changer les paramètres
+Le scénario précédent, **`eden`**, est toujours disponible. Les deux habitants y doivent tenir deux boutons ensemble chaque jour à 18 h, et l'arche s'ouvre sur l'extérieur quand quatre adultes de deux générations se tiennent sur quatre dalles.
 
-Tout se trouve dans `eden_data\`, à côté de l'exe. Ce dossier est créé au premier lancement.
+## Comment ça marche
 
-| Fichier | Contenu |
-|---|---|
-| `config.json` | modèle Ollama (`qwen3:8b` par défaut), température, contexte, port, rythme (`real_minutes_per_day`, 0 = maximum), pause entre deux appels |
-| `scenarios\eden.json` | toutes les règles du monde : carte, positions, besoins, horaires, durées biologiques, prénoms, traits des fondateurs. Les changements s'appliquent **au prochain nouveau monde**. Un monde en cours garde ses règles. |
-| `eden.db` | la base SQLite : mondes, état courant, instantanés quotidiens, événements, décisions, statistiques |
-| `eden.log` | le journal console |
-
-Pour un PC plus léger, mettez `"model": "qwen3:4b"` (environ 2,5 Go de VRAM au lieu de 5,6, deux fois plus rapide mais des habitants plus passifs) ou choisissez un rythme « éco » dans l'interface.
-
-## Analyser une partie
-
-- **Export JSONL** (bouton ou `/api/export.jsonl?world=N`) : tous les événements, puis toutes les décisions avec la réponse brute du modèle, la latence et les tokens.
-- **Bilan CSV** (`/api/bilan.csv`) : une ligne par monde, avec le résultat, la cause, les jours, les appels, les tokens, les erreurs et le temps réel par jour.
-- **Lot sans modèle** : `python -m eden.simulate --seed 42 --runs 10 --max-days 30 --controller strategie|factice --csv bilan.csv`.
-- **SQLite directement** : tables `events`, `decisions`, `snapshots`, `days`, `worlds`.
-
-## Développement
-
-Python 3.11 ou plus récent. Le moteur, le serveur et l'interface n'utilisent que la bibliothèque standard. Vue 3 est embarqué dans `eden/web/vendor`.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python -m eden            # monde réel (Ollama)
-.\.venv\Scripts\python -m eden --demo     # démo sans modèle
-.\.venv\Scripts\python -m pytest -q tests # critères d'acceptation
-powershell -ExecutionPolicy Bypass -File build_exe.ps1   # reconstruit EDEN.exe (lance aussi les tests)
+```mermaid
+flowchart LR
+    M[Moteur Python<br/>seule autorité sur le monde] -->|observation privée<br/>de chaque habitant| P[Prompt]
+    P --> O[Ollama<br/>qwen3:8b]
+    O -->|une action JSON<br/>contrainte par schéma| V[Validation]
+    V --> M
+    M -->|état à chaque pas| DB[(SQLite)]
+    DB --> UI[Interface web<br/>Vue.js]
 ```
 
-| Module | Rôle |
-|---|---|
-| `eden/engine.py` | moteur, unique autorité : carte, perception, actions, besoins, contrôle de 18 h, famille, arche |
-| `eden/actions.py` | contrat de décision JSON et validation |
-| `eden/prompt.py` | observation privée de chaque habitant (prompt) |
-| `eden/controllers.py` | Ollama, rejeu, contrôleurs de test |
-| `eden/runner.py` | boucle de vie : reprise, gel si Ollama est indisponible, nouveau monde, rythme |
-| `eden/storage.py` | SQLite (une transaction par pas) |
-| `eden/server.py`, `eden/web/` | API locale et interface Vue |
+- **Le moteur décide de tout** : déplacements, perception, faim, plaques, naissances. Le modèle ne fait que **choisir une action** (MOVE, INSPECT, PICK_UP, TALK, USE…) parmi celles que le moteur valide.
+- **Perception limitée** :
+  - **vue** : 6 cases, bloquée par le mur ;
+  - **ouïe** : 6 cases, à travers le mur ;
+  - **mémoire** : un carnet personnel, résumé toutes les 6 h de jeu.
+  - Un habitant ne reçoit jamais l'état du monde, ni la mémoire d'un autre, ni la solution.
+- **Temps** : un pas vaut 5 minutes de jeu. Le modèle n'est appelé que quand un habitant doit décider. Une journée de jeu prend 7 à 13 minutes réelles sur une RTX 2070.
+- **Persistance** : l'état est enregistré à chaque pas. On ferme l'application, elle reprend exactement au même pas. Quand un monde s'éteint, un nouveau démarre.
+- **Traçabilité** : chaque décision est enregistrée avec le prompt exact envoyé au modèle et sa réponse brute.
 
-## Écarts par rapport au cahier des charges
+## Démarrer
 
-- **Stack** : Python (stdlib) et Vue 3 sans build, à la place de TypeScript, Phaser, React et Zod, à la demande de l'utilisateur. Le contrat de décision est validé en Python (`actions.py`) et un schéma JSON est transmis à Ollama.
-- **Pas d'animation en direct**, à la demande de l'utilisateur : une vue figée générée au clic, avec un rafraîchissement automatique en option.
-- **Monde persistant activé par défaut** (`persistent_world`), avec redémarrage automatique : « jamais de fin ». Avec `false`, tous les vivants sortent ensemble à l'ouverture de l'arche, comme dans le scénario standard du cahier.
-- **Modèle par défaut `qwen3:8b`** au lieu de `qwen3:4b` : avec qwen3:4b, les habitants restaient surtout passifs, alors que qwen3:8b explore, trouve les dalles et parle à travers le mur. Il tient entièrement sur la RTX 2070 (5,6 Go de VRAM) pour environ 1,2 à 1,9 s par décision.
-- **Les noms des habitants sont visibles dès qu'on les voit.** Une voix jamais vue reste « une voix inconnue ».
-- **Champ `memo` ajouté** au contrat : une note privée que l'habitant se laisse, réinjectée dans ses prochains prompts.
-- **Action `CONTINUE` ajoutée** : poursuivre la tâche en cours (par exemple un maintien) tout en parlant ou après une interruption.
-- **Champ `pensee` et chroniqueur**, à la demande de l'utilisateur, alors que le cahier interdisait d'afficher un raisonnement interne. La pensée est une réplique intérieure du personnage, exigée par le schéma envoyé à Ollama : elle ajoute environ 20 tokens par décision. Elle n'est jamais réinjectée aux autres.
-- **Prompt plus lisible entre 17 h et 18 h 05** : section « URGENT » avec le compte à rebours, les boutons connus de l'habitant et le temps de marche estimé, et rappel que l'échéance `until` est exclusive. C'est une reformulation des règles déjà annoncées par l'alarme, pas une stratégie.
-- **Lot 5 non réalisé**, sauf le monde persistant : paliers de population, seconde famille, salle de contrôle, variante « tradition » et variante à noms fictifs. Le moteur sait déjà vérifier qu'une seconde famille non apparentée peut avoir une descendance (test inclus).
+Prérequis : Windows, Python 3.11 et [Ollama](https://ollama.com) installé. Le modèle `qwen3:8b` (environ 5 Go) est téléchargé au premier lancement s'il manque. Une carte graphique de 8 Go de VRAM suffit.
 
-## Tests
+```powershell
+git clone https://github.com/RoXxIV/Projet_EDEN.git
+cd Projet_EDEN
+python -m venv .venv
+.\.venv\Scripts\python -m eden
+```
 
-`pytest` : 27 tests couvrent les critères d'acceptation de la section 9 :
-- mur : 3 coups ne suffisent pas, le 4e n'ouvre que la case frappée, pas de contournement ;
-- audition à travers le mur sans inventaire ni fuite de mémoire ;
-- mort de soif de B en 25 h quelle que soit la latence ;
-- rendez-vous de 18 h : réussite, pression décalée, même bouton, arrivée tardive, et il faut recommencer le lendemain ;
-- même état final quelle que soit la latence, et rejeu sans modèle ;
-- actions inventées et messages trompeurs sans effet, double ramassage impossible ;
-- famille : refus, retrait, expiration, minorité, parenté jusqu'aux cousins, seconde famille autorisée ;
-- tirages forcés garçon, garçon, fille (et l'inverse) ;
-- un adulte qui refuse n'est jamais déplacé, et victoire à quatre ;
-- restauration pendant une gestation et un maintien, branche sans effet sur l'original ;
-- bilan et lot de 10 parties courtes.
+L'interface s'ouvre dans le navigateur sur <http://127.0.0.1:8765>. Le moteur n'utilise que la bibliothèque standard de Python. Vue.js est fourni dans `eden/web/vendor/`.
 
-**Les parties gagnantes des tests et de la démo sont scriptées** (`StrategyController`, contrôleur de test qui connaît la solution). Un lot de 10 parties de démo (graines 42 à 51) se termine 10 fois sur 10 par l'ouverture de l'arche, entre les jours 10 et 27.
+- **Démo sans modèle** : `python -m eden --demo`. Un contrôleur de test qui connaît la solution joue à la place du LLM, pour voir le moteur tourner.
+- **Exécutable autonome** : `powershell -ExecutionPolicy Bypass -File build_exe.ps1` construit `EDEN.exe` avec PyInstaller.
+- **Tests** : `pip install -r requirements-dev.txt` puis `pytest` (50 tests).
+- **Paramètres** : modèle, scénario, rythme et règles sont dans `eden_data/`, créé au premier lancement. Voir le [guide d'utilisation](docs/GUIDE.md).
 
-## Comportements réellement observés avec Ollama (23/12/2026, RTX 2070)
+## Structure
 
-Ce sont de petits échantillons : quelques graines, un ou deux jours simulés. Ce sont des observations, pas des statistiques.
+```
+eden/
+  engine.py       moteur : règles, perception, plaques, paroles, besoins
+  scenario.py     scénarios « eden » et « pierres » (carte, objets, règles optionnelles)
+  prompt.py       observation privée envoyée au modèle, prompt système
+  actions.py      contrat d'action et schéma JSON imposé à Ollama
+  controllers.py  contrôleurs : Ollama, démo, aléatoire, rejeu
+  memory.py       carnet et souvenirs des habitants
+  runner.py       boucle de vie du monde, reprise, branches
+  storage.py      persistance SQLite
+  server.py       API HTTP locale
+  web/            interface (Vue.js, rendu pixel art sur canvas)
+tests/            critères d'acceptation et tests du scénario « pierres »
+docs/GUIDE.md     guide d'utilisation détaillé
+```
 
-- **Vitesse** : qwen3:8b répond en 1,1 à 1,8 s par décision (environ 1 100 à 1 600 tokens d'entrée, 20 à 60 en sortie), avec 0 JSON invalide sur plusieurs centaines d'appels. Un jour simulé prend 3 à 4 minutes réelles. qwen3:4b répond en 0,6 s.
-- **qwen3:4b** : les habitants restent chez eux, examinent leur maison en boucle et attendent.
-- **qwen3:8b** : ils explorent, trouvent l'arche et les dalles, se parlent à travers le mur (premier contact entendu vers 9 h 15 sur la graine 42) et lisent la boîte à livres. Noé, très sociable, appelle souvent « Il y a quelqu'un ? ».
-- **Contrôle de 18 h, jour 1** : avant la section « URGENT », échec sur les graines 42 et 43 (Lina continue d'explorer, Noé tient une dalle ou lâche à 18 h 00). Après, réussite sur les graines 44 et 45 : chacun rejoint son bouton dès l'alarme et le tient jusqu'à 18 h 05.
-- **Le mur** : sur la graine 44 jouée deux jours, personne ne l'a frappé. Noé, sans eau de son côté, meurt de soif le jour 2 à 8 h 55, et le monde s'éteint.
+## Documents
 
-**Conséquence** : avec les règles du cahier, la plupart des mondes devraient s'éteindre le jour 2 au matin, soit environ 5 minutes réelles par monde. EDEN enchaîne alors des centaines de tentatives par jour réel, et les naissances n'arrivent que si un monde découvre la brèche. C'est un résultat valide de l'expérience. Pour l'assouplir, tout se règle dans `scenarios\eden.json`. Par exemple :
-- `"hydration_loss": 1` : 50 h sans eau au lieu de 25 ;
-- `"hearing_radius": 8` : on s'entend de plus loin (6 par défaut, comme la vue) ;
-- `"hits_to_open": 2` : le mur cède plus vite.
+- [`Project_Eden.md`](Project_Eden.md) : le cahier des charges d'origine.
+- [`RAPPORT_TECHNIQUE_EDEN.md`](RAPPORT_TECHNIQUE_EDEN.md) : le fonctionnement de la V4 en détail, avec les prompts complets, des requêtes et réponses réelles et l'analyse des premières parties.
+- [`Audit_EDEN.md`](Audit_EDEN.md) : l'audit externe de ce rapport, dont la V5 applique les trois corrections prioritaires.
+- [`docs/GUIDE.md`](docs/GUIDE.md) : utilisation, paramètres, analyse des parties, nouveautés de la V5.
+
+## Versions
+
+- **`v4`** (étiquette git) : la version examinée par l'audit, gardée comme référence.
+- **V5** (branche principale) :
+  - le scénario `pierres` ;
+  - les échéances de faim et de soif affichées ;
+  - un carnet qui sépare les faits des intentions ;
+  - la parole toujours livrée, avec un réveil filtré ;
+  - aucune association outil–cible pré-remplie ;
+  - les prompts enregistrés.

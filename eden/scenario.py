@@ -63,7 +63,46 @@ DEFAULT_SCENARIO: dict = {
     "names_f": ["Iris", "Maya", "Rose", "Alba", "Nina", "Léa", "Zoé", "Clara", "Jade", "Elsa", "Mila", "Sara"],
     "names_m": ["Hugo", "Elio", "Nils", "Tom", "Léo", "Sacha", "Axel", "Jules", "Malo", "Timo", "Gabin", "Oscar"],
     "forced_births": [],
+    # Règles optionnelles (valeurs du scénario de référence V4).
+    "daily_control": True,        # contrôle quotidien des boutons à 18 h
+    "arch_mode": "slabs",         # "slabs" : 4 dalles et sortie ; "plates" : l'arche est une grille entre les rives
+    "hints": "guided",            # "guided" : actions pré-remplies ; "neutral" : verbes sans association outil–cible
+    "plates_weight_people": True, # une personne debout sur une plaque l'enfonce aussi
+    "stone_steps_per_cell": 2,    # rouler une pierre ralentit : 2 pas (10 min) par case
+    "speech_wake_gap_steps": 3,   # une même voix ne réveille un auditeur qu'une fois par 15 min
+    "last_warning_minutes": 30,   # réveil unique quand une jauge va tomber à zéro dans moins de 30 min
 }
+
+# Scénario « pierres » (2026-12-23) : plus de contrôle à 18 h. Chaque rive a une ressource ouverte par une
+# plaque chargée d'une pierre ; l'arche, grille entre les deux rives, se lève quand ses deux plaques sont
+# chargées. Déplacer sa pierre vers l'arche ferme sa ressource. Le mur reste cassable à la pioche.
+PIERRES_OVERRIDE: dict = {
+    "name": "pierres",
+    "daily_control": False,
+    "arch_mode": "plates",
+    "hints": "neutral",
+    "persistent_world": True,
+    "objects": [
+        {"id": "maison_ouest", "kind": "house", "name": "maison ouest", "pos": [3, 7]},
+        {"id": "maison_est", "kind": "house", "name": "maison est", "pos": [17, 7]},
+        {"id": "puits", "kind": "well", "name": "puits", "pos": [4, 5], "plate": "plaque_1"},
+        {"id": "potager", "kind": "garden", "name": "potager", "pos": [16, 5], "plate": "plaque_4"},
+        {"id": "plaque_1", "kind": "plate", "name": "plaque 1", "pos": [6, 6]},
+        {"id": "plaque_2", "kind": "plate", "name": "plaque 2", "pos": [8, 2]},
+        {"id": "plaque_3", "kind": "plate", "name": "plaque 3", "pos": [12, 2]},
+        {"id": "plaque_4", "kind": "plate", "name": "plaque 4", "pos": [14, 6]},
+        {"id": "arche", "kind": "arch", "name": "arche", "pos": [10, 0], "plates": ["plaque_2", "plaque_3"]},
+        {"id": "boite_ouest", "kind": "library", "name": "boîte à livres ouest", "pos": [6, 4]},
+        {"id": "boite_est", "kind": "library", "name": "boîte à livres est", "pos": [14, 4]},
+    ],
+    "stones": [[6, 6], [14, 6]],
+}
+
+PRESETS = {"eden": {}, "pierres": PIERRES_OVERRIDE}
+
+
+def preset(name: str) -> dict:
+    return deep_merge(DEFAULT_SCENARIO, PRESETS.get(name, {}))
 
 
 def deep_merge(base: dict, override: dict) -> dict:
@@ -77,12 +116,13 @@ def deep_merge(base: dict, override: dict) -> dict:
 
 
 def load_scenario(path: Path | None) -> dict:
-    """Charge le scénario ; crée le fichier d'exemple s'il n'existe pas."""
+    """Charge le scénario ; crée le fichier d'exemple (préréglage du même nom) s'il n'existe pas."""
     if path is None:
         return copy.deepcopy(DEFAULT_SCENARIO)
+    base = preset(path.stem)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(DEFAULT_SCENARIO, ensure_ascii=False, indent=2), encoding="utf-8")
-        return copy.deepcopy(DEFAULT_SCENARIO)
+        path.write_text(json.dumps(base, ensure_ascii=False, indent=2), encoding="utf-8")
+        return base
     data = json.loads(path.read_text(encoding="utf-8"))
-    return deep_merge(DEFAULT_SCENARIO, data)
+    return deep_merge(base, data)

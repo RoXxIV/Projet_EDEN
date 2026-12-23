@@ -21,21 +21,26 @@ import unicodedata
 from . import clock
 from .actions import DIRECTIONS, DecisionError, normalize
 from .rng import Rng, derived
+from .scenario import DEFAULT_SCENARIO
 
 STATE_FORMAT = 1
-ITEM_LABEL = {"water": "eau", "food": "nourriture", "pickaxe": "pioche", "basket": "panier"}
+ENGINE_VERSION = "V5"
+ITEM_LABEL = {"water": "eau", "food": "nourriture", "pickaxe": "pioche", "basket": "panier", "stone": "pierre"}
 ITEM_ALIASES = {
     "water": {"eau", "water", "portion_d_eau", "portion_eau", "gourde"},
     "food": {"nourriture", "food", "repas", "legume", "legumes", "portion_de_nourriture",
              "portion_nourriture", "recolte", "aliment", "manger"},
     "pickaxe": {"pioche", "pickaxe"},
     "basket": {"panier", "basket"},
+    "stone": {"pierre", "stone", "rocher", "caillou", "grosse_pierre", "pierre_ronde", "boulder"},
 }
 PORTION_KINDS = ("water", "food")
 BLOCKING_KINDS = ("well", "garden")
-DEVICE_KINDS = ("button", "slab")
+DEVICE_KINDS = ("button", "slab", "plate")
 THRESHOLDS = (50, 25, 10)
 SIDES = {"ouest": "l'ouest", "est": "l'est"}
+GAUGES = {"hydration": ("hydratation", "boire"), "satiety": ("satiété", "manger")}
+NEGATIONS = {"ne", "n", "pas", "jamais", "aucun", "aucune", "non", "rien", "personne", "plus", "sans"}
 
 
 def de(kind: str) -> str:
@@ -48,9 +53,18 @@ def say_key(text: str) -> str:
 
 
 def similar(t1: str, t2: str, threshold: float = 0.72) -> bool:
-    """Deux phrases sont « presque identiques » (sert à casser les échos et les redites)."""
+    """Deux phrases sont « presque identiques » (sert à regrouper les redites).
+
+    Une quantité, une heure ou une négation différente rend deux phrases distinctes :
+    « J'ai de l'eau » et « Je n'ai pas d'eau » ne sont jamais confondues.
+    """
     a, b = say_key(t1), say_key(t2)
     if not a or not b:
+        return False
+    wa, wb = a.split(), b.split()
+    if {w for w in wa if w.isdigit()} != {w for w in wb if w.isdigit()}:
+        return False
+    if (set(wa) & NEGATIONS) != (set(wb) & NEGATIONS):
         return False
     if min(len(a), len(b)) < 14:
         return a == b
@@ -144,6 +158,8 @@ def new_world(scenario: dict, seed: int, world_id: int = 1, parent: dict | None 
         "forced_births": list(sc.get("forced_births", [])),
         "last_holders": {},
         "speech_log": [],
+        "gate_open": False,
+        "engine_version": ENGINE_VERSION,
     }
     for f in sc["founders"]:
         a = _new_agent(f["id"], f["name"], f["sex"], 1, [], None, f["pos"], f.get("traits", {}))
@@ -153,7 +169,10 @@ def new_world(scenario: dict, seed: int, world_id: int = 1, parent: dict | None 
         s["agents"][a["id"]] = a
         for kind in f.get("inventory", []):
             _spawn_item(s, kind, holder=a["id"])
+    for pos in sc.get("stones", []):
+        _spawn_item(s, "stone", pos=pos)
     eng = Engine(s)
+    eng._update_plates(silent=True)
     for a in eng.residents():
         eng.update_knowledge(a)
     eng.events.clear()
@@ -173,6 +192,7 @@ def _new_agent(aid, name, sex, generation, parents, born_step, pos, traits) -> d
         "wake": False, "thresholds": [], "inspections": {}, "last_error": None,
         "last_action": None, "shortage_step": -10_000, "acts": [],
         "stats": {"decisions": 0, "errors": 0},
+        "voices": {}, "heard_wake": {}, "quiet_until": -1,
     }
 
 
@@ -214,6 +234,38 @@ class Engine:
     def _minutes(self, name: str) -> int:
         return clock.parse_hhmm(self.sc[name])
 
+    def rule(self, name: str):
+        """Règle optionnelle du scénario ; un monde créé avant son apparition garde la valeur de référence."""
+        return self.sc.get(name, DEFAULT_SCENARIO.get(name))
+
+    def plates_mode(self) -> bool:
+        return self.rule("arch_mode") == "plates"
+
+    def depletion(self, a: dict, gauge: str, from_step: int | None = None):
+        """Projection sans apport : (minute absolue où la jauge atteint 0, minutes restantes depuis le début
+        du pas `from_step`). Même calendrier que _end_of_step_needs. None si la jauge ne baisse pas."""
+        loss = self.sc["satiety_loss" if gauge == "satiety" else "hydration_loss"]
+        if loss <= 0:
+            return None
+        step = self.step if from_step is None else from_step
+        mps, every = self.sc["minutes_per_step"], self.sc["decay_every_minutes"]
+        first = -(-((step + 1) * mps) // every) * every          # prochaine baisse (minutes écoulées)
+        k = max(1, -(-a[gauge] // loss))                          # nombre de baisses jusqu'à zéro
+        zero_elapsed = first + (k - 1) * every
+        return self.sc["start_minute"] + zero_elapsed, zero_elapsed - step * mps
+
+    def depletion_text(self, a: dict, gauge: str, from_step: int | None = None) -> str:
+        p = self.depletion(a, gauge, from_step)
+        if not p:
+            return "cette jauge ne baisse pas"
+        zero_abs, left = p
+        when = f"jour {zero_abs // clock.MIN_PER_DAY + 1} {clock.hhmm(zero_abs)}"
+        return f"sans {GAUGES[gauge][1]}, zéro vers {when} (dans {clock.duration(left)})"
+
+    def depletion_text_at(self, a: dict, gauge: str) -> str:
+        """Projection vue depuis le pas suivant (messages écrits en fin de pas)."""
+        return self.depletion_text(a, gauge, self.step + 1)
+
     # --- journal -----------------------------------------------------------
     def ev(self, etype: str, text: str, agent: str | None = None, **data):
         self.events.append({"step": self.step, "day": self.day(), "time": self.hhmm(),
@@ -222,7 +274,9 @@ class Engine:
     def _act(self, a: dict, d: dict):
         parts = [d["action"]] + [f"{k}={d[k]}" for k in ("target", "item", "direction", "until") if d.get(k)]
         acts = a.setdefault("acts", [])
-        acts.append({"t": self.hhmm(), "txt": " ".join(parts), "res": None})
+        n = a["stats"].get("acts", 0) + 1
+        a["stats"]["acts"] = n
+        acts.append({"id": n, "t": self.hhmm(), "txt": " ".join(parts), "res": None})
         del acts[:-6]
 
     def _said(self, a: dict, text: str):
@@ -232,16 +286,23 @@ class Engine:
             acts[-1]["say"] = text[:120]
 
     # --- mémoire de l'habitant ---------------------------------------------
-    def remember(self, a: dict, line: str):
-        """Carnet brut de la période (vu, fait, dit, entendu, pensé) ; condensé plus tard en souvenir."""
+    def remember(self, a: dict, line: str, act: int | None = None):
+        """Carnet brut de la période ; condensé plus tard en souvenir.
+
+        Chaque ligne porte son niveau : « Observé : » (fait vérifié par le moteur), « Entendu : » (parole
+        d'autrui, ne change pas la carte), « J'ai dit : », « Je pense : » (interprétation) et « J'essaie : »
+        (tentative ; son issue est ajoutée après exécution sous le même identifiant)."""
         log = a.setdefault("day_log", [])
         body = line.split("] ", 1)[-1]
-        if log:
+        if log and act is None:
             last = log[-1]
-            if similar(last["text"], body, 0.8):
+            if last.get("act") is None and similar(last["text"], body, 0.8):
                 last["n"] = last.get("n", 1) + 1
                 return
-        log.append({"t": self.hhmm(), "text": body[:240]})
+        entry = {"t": self.hhmm(), "text": body[:240]}
+        if act is not None:
+            entry["act"] = act
+        log.append(entry)
         del log[:-160]
 
     def convo_add(self, a: dict, who: str, label: str, text: str, line: str | None = None):
@@ -251,9 +312,15 @@ class Engine:
         del c[:-20]
 
     def _result(self, a: dict, text: str):
+        """Issue de la dernière action : « terminé », « refusé : … », « interrompu … » ou son résultat."""
         acts = a.get("acts") or []
         if acts and acts[-1]["res"] is None:
             acts[-1]["res"] = text[:160]
+            for e in reversed(a.get("day_log") or []):
+                if e.get("act") == acts[-1].get("id"):
+                    if " → " not in e["text"]:
+                        e["text"] = (e["text"] + " → " + text[:140])[:300]
+                    break
 
     def tell(self, a: dict, text: str, wake: bool = False):
         a["inbox"].append(f"[{self.hhmm()}] {text}")
@@ -324,7 +391,13 @@ class Engine:
     def is_open(self, x, y) -> bool:
         return key(x, y) in self.s["wall"]["open"]
 
+    def gate_open(self) -> bool:
+        """Mode « plates » : la grille de l'arche est levée (passage et vue entre les rives)."""
+        return self.plates_mode() and bool(self.s.get("gate_open"))
+
     def opaque(self, x, y) -> bool:
+        if self.is_arch(x, y) and self.gate_open():
+            return False
         return self.is_wall(x, y) and not self.is_open(x, y)
 
     def blocking_at(self, x, y) -> bool:
@@ -383,7 +456,17 @@ class Engine:
             a["known_cells"][key(x, y)] = self.terrain(x, y)
         for o in self.s["objects"].values():
             if tuple(o["pos"]) in vis:
-                a["known_objects"][o["id"]] = {"pos": list(o["pos"]), "kind": o["kind"], "name": o["name"]}
+                before = a["known_objects"].get(o["id"])
+                info = {"pos": list(o["pos"]), "kind": o["kind"], "name": o["name"], "seen": self.step}
+                for k in ("open", "pressed"):
+                    if k in o:
+                        info[k] = o[k]
+                a["known_objects"][o["id"]] = info
+                if before is None:
+                    self.remember(a, f"Observé : {o['name']} en {o['pos'][0]},{o['pos'][1]}"
+                                     + (f" ({self.state_word(o)})" if self.state_word(o) else "") + ".")
+                elif self.state_word(o) and self.state_word(o) != self.state_word(before):
+                    self.remember(a, f"Observé : {o['name']} est maintenant {self.state_word(o)}.")
         for iid, info in list(a["known_items"].items()):
             if tuple(info["pos"]) in vis:
                 del a["known_items"][iid]
@@ -434,8 +517,22 @@ class Engine:
         return lst[0] if lst else None
 
     # --- déplacements ------------------------------------------------------
+    def state_word(self, o: dict) -> str:
+        """État perceptible d'un objet (ou de sa dernière observation mémorisée)."""
+        k = o.get("kind")
+        if k == "plate" and "pressed" in o:
+            return "enfoncée" if o["pressed"] else "au niveau du sol"
+        if k in ("well", "garden") and "open" in o:
+            return "ouvert" if o["open"] else ("fermé par un couvercle" if k == "well" else "fermé par une grille")
+        if k == "arch" and "open" in o:
+            return "grille levée" if o["open"] else "fermée par une grille"
+        return ""
+
     def known_passable(self, a: dict, x: int, y: int) -> bool:
         ch = a["known_cells"].get(key(x, y))
+        if ch == "A":
+            return any(o["kind"] == "arch" and o["pos"] == [x, y] and o.get("open")
+                       for o in a["known_objects"].values())
         if ch not in (".", "O"):
             return False
         return not any(o["kind"] in BLOCKING_KINDS and o["pos"] == [x, y] for o in a["known_objects"].values())
@@ -514,7 +611,7 @@ class Engine:
             self.ev("monde", f"Le monde n°{self.s['world_id']} commence (graine {self.s['seed']}).")
         self._births()
         self._ages()
-        if mod == self._minutes("alarm_time"):
+        if self.rule("daily_control") and mod == self._minutes("alarm_time"):
             self._alarm()
         self._start_plans(mod)
         pending = []
@@ -644,7 +741,8 @@ class Engine:
 
     def _next_queued(self, a: dict):
         d = a["queue"].pop(0)
-        err = self.start_action(a, d)
+        self._act(a, d)
+        err = self.start_action(a, d, strict=False)
         if err:
             self.tell(a, f"Routine interrompue : {d['action']} impossible ({err}).", wake=True)
             self.ev("refus", f"{a['name']} : routine interrompue, {d['action']} impossible ({err}).", a["id"])
@@ -654,8 +752,12 @@ class Engine:
     def apply_decision(self, a: dict, d: dict | None, error: str | None = None):
         a["stats"]["decisions"] += 1
         a["wake"] = False
+        speech = {c.get("line") for c in a.get("convo") or []}
+        results = {x["res"] for x in a.get("acts") or [] if x.get("res")}
         for line in a["inbox"]:
-            self.remember(a, line)
+            body = line.split("] ", 1)[-1]
+            if line not in speech and body not in results:
+                self.remember(a, "Perçu : " + body)
         a["recent"].extend(a["inbox"])
         a["recent"] = a["recent"][-14:]
         a["inbox"] = []
@@ -667,7 +769,14 @@ class Engine:
             a["task"] = {"kind": "wait", "until": self.step + 1, "label": "attente (erreur)"}
             return None
         a["last_action"] = d
-        self._act(a, d)
+        busy = bool(a["task"] or a["queue"])
+        keeps = d["action"] == "CONTINUE" or (d["action"] == "TALK" and busy)
+        if not keeps and a["task"] and a["task"]["kind"] != "wait":
+            self._result(a, "interrompu (nouvelle décision)")
+        if not keeps:
+            # CONTINUE et une parole pendant une tâche ne créent pas de nouvelle tentative :
+            # l'issue de la tâche en cours reste attachée à sa propre action.
+            self._act(a, d)
         if d.get("pensee"):
             a["last_thought"] = d["pensee"]
             self.ev("pensee", f"{a['name']} pense : « {d['pensee']} »", a["id"])
@@ -676,13 +785,10 @@ class Engine:
             a["memos"].append(f"[{self.now()}] {d['memo']}")
             a["memos"] = a["memos"][-8:]
         if d["action"] not in ("TALK", "CONTINUE", "WAIT"):
-            self.remember(a, "Je fais : " + a["acts"][-1]["txt"])
-        say = self._filter_say(a, d.get("say"))
-        if d["action"] == "TALK" and d.get("say") and not say:
-            a["task"] = {"kind": "wait", "until": self.step + 3, "label": "se tait et réfléchit"}
-            self._result(a, "parole retenue (redite)")
-            return None
-        if d["action"] == "CONTINUE":
+            self.remember(a, "J'essaie : " + a["acts"][-1]["txt"], act=a["acts"][-1]["id"])
+        say = self._check_repeat(a, d.get("say"))
+        if keeps:
+            # Parler ne coûte rien : une tâche en cours (maintien, trajet, routine) est conservée.
             if a["task"] is None and not a["queue"]:
                 a["task"] = {"kind": "wait", "until": self.step + 1, "label": "attente"}
             return say
@@ -703,34 +809,28 @@ class Engine:
             a["last_error"] = None
         return say
 
-    def _filter_say(self, a: dict, say: str | None) -> str | None:
-        """Refuse une phrase quasi identique à ses propres phrases récentes, ou recopiée sur ce qu'on vient d'entendre."""
+    def _check_repeat(self, a: dict, say: str | None) -> str | None:
+        """La parole est toujours prononcée (un nouvel auditeur peut l'entendre). On signale seulement à
+        l'habitant qu'il se répète sans réponse ; au bout de trois redites, TALK sort des suggestions
+        pendant une heure (le compteur expire avec le temps, pas avec une parole acceptée)."""
         if not say:
             return None
         convo = a.get("convo") or []
-        own = [c["text"] for c in convo if c["self"]][-3:]
-        heard = [c["text"] for c in convo if not c["self"]][-3:]
-        reason = None
-        if any(similar(say, t) for t in own):
-            reason = "tu viens déjà de dire presque la même chose"
-        elif any(similar(say, t) for t in heard):
-            reason = "tu ne ferais que répéter ce que tu viens d'entendre"
-        if not reason:
-            a["quiet"] = 0
-            return say
-        a["quiet"] = a.get("quiet", 0) + 1
-        short = say if len(say) <= 70 else say[:68] + "…"
-        if a["quiet"] >= 2:
-            self.tell(a, f"Tu allais encore dire « {short} », mais {reason}. La conversation tourne en rond : "
-                         "tu n'as rien de nouveau à dire pour l'instant. Fais autre chose (explorer, inspecter, "
-                         "boire, manger, attendre) et ne reparle que lorsque tu auras appris quelque chose de nouveau.")
-        else:
-            self.tell(a, f"Tu allais dire « {short} », mais {reason} : tu te tais. Dis quelque chose de nouveau "
-                         "(une question précise, ton nom, une idée, ce que tu as découvert) ou agis.")
-        self.ev("refus", f"{a['name']} : parole retenue ({reason}).", a["id"], say=say)
-        return None
+        own = [c for c in convo if c["self"]]
+        same = 0
+        for c in reversed(own):
+            if not similar(say, c["text"]):
+                break
+            same += 1
+        last_self = max((c["step"] for c in own), default=-1)
+        answered = any(not c["self"] and c["step"] >= last_self for c in convo) if own else False
+        if same >= 2 and not answered:
+            a["quiet_until"] = self.step + 12
+            self.tell(a, f"Tu viens de dire presque la même phrase {same + 1} fois, sans réponse nouvelle depuis.")
+            self.ev("repetition", f"{a['name']} répète la même phrase ({same + 1}e fois).", a["id"], say=say)
+        return say
 
-    def start_action(self, a: dict, d: dict) -> str | None:
+    def start_action(self, a: dict, d: dict, strict: bool = True) -> str | None:
         """Transforme une décision en tâche. Renvoie un message d'erreur ou None."""
         act = d["action"]
         if act in ("MOVE", "EXPLORE"):
@@ -738,25 +838,39 @@ class Engine:
         if act == "HOLD":
             dev = self.find_object(d["target"], a)
             if not dev or dev["kind"] not in DEVICE_KINDS:
-                return "on ne peut maintenir qu'un bouton ou une dalle connus"
+                return "on ne peut maintenir qu'un dispositif connu (bouton, dalle ou plaque)"
             if a["pos"] != dev["pos"]:
                 return f"il faut se tenir sur {dev['name']} ({dev['pos'][0]},{dev['pos'][1]})"
             try:
-                until = clock.parse_until(self.sc, self.step, d.get("until") or "+60")
+                until = clock.parse_until(self.sc, self.step, d.get("until") or "+60", strict=strict)
             except ValueError as e:
                 return str(e)
             a["task"] = {"kind": "hold", "device": dev["id"], "until": until,
-                         "label": f"maintient {dev['name']} jusqu'à {clock.hhmm(clock.minute_of_day(self.sc, until))}"}
+                         "label": f"maintient {dev['name']} {self.until_label(until, d.get('until'), 60)}"}
             return None
         if act == "WAIT":
             try:
-                until = clock.parse_until(self.sc, self.step, d.get("until") or "+30")
+                until = clock.parse_until(self.sc, self.step, d.get("until") or "+30", strict=strict)
             except ValueError as e:
                 return str(e)
             a["task"] = {"kind": "wait", "until": until,
-                         "label": f"attend jusqu'à {clock.hhmm(clock.minute_of_day(self.sc, until))}"}
+                         "label": f"attend {self.until_label(until, d.get('until'), 30)}"}
             return None
         a["task"] = {"kind": "once", "d": d}
+        return None
+
+    def until_label(self, until: int, given, default_min: int) -> str:
+        """Fin effectivement retenue, avec son jour (et la mention d'une durée par défaut)."""
+        txt = f"jusqu'à {clock.label(self.sc, until)} (fin exclusive)"
+        return txt + (f", durée par défaut {default_min} min car « until » absent" if not given else "")
+
+    def precheck(self, a: dict, d: dict) -> str | None:
+        """Erreurs de forme corrigeables sans consommer de pas (le contrôleur redemande aussitôt)."""
+        if d["action"] in ("HOLD", "WAIT") and d.get("until"):
+            try:
+                clock.parse_until(self.sc, self.step, d["until"], strict=True)
+            except ValueError as e:
+                return f"échéance refusée : {e}"
         return None
 
     def _start_move(self, a: dict, d: dict) -> str | None:
@@ -769,22 +883,26 @@ class Engine:
                          "label": f"explore vers le {d['direction']}"}
             return None
         target = d["target"]
-        goals, label = None, target
+        goals, label, blocked_cell = None, target, None
         cell = parse_cell(target)
         if cell:
             if not self.in_bounds(*cell):
                 return "case hors du monde"
             if key(*cell) not in a["known_cells"]:
-                return "case inconnue (explore d'abord)"
+                return "case jamais vue (explore d'abord)"
             goals = {cell}
             if not self.known_passable(a, *cell):
                 goals = self.adjacent_cells(cell)
+                blocked_cell = cell
             label = f"case {cell[0]},{cell[1]}"
         else:
             o = self.find_object(target, a)
             if o:
-                goals = self.adjacent_cells(o["pos"]) if o["kind"] in BLOCKING_KINDS or self.opaque(*o["pos"]) \
-                    else {tuple(o["pos"])}
+                if o["kind"] in BLOCKING_KINDS or not self.known_passable(a, *o["pos"]):
+                    goals = self.adjacent_cells(o["pos"])
+                    blocked_cell = tuple(o["pos"])
+                else:
+                    goals = {tuple(o["pos"])}
                 label = o["name"]
             else:
                 p = self.find_person(target, a)
@@ -796,9 +914,13 @@ class Engine:
             return f"destination inconnue : « {target} »"
         path = self.astar(a, goals)
         if path is None:
-            return f"aucun chemin connu vers {label}"
+            return f"aucun chemin connu d'ici vers {label} (d'après les cases que tu as vues)"
         if not path:
-            return f"tu es déjà à {label}"
+            x, y = a["pos"]
+            if blocked_cell:
+                return (f"tu es en {x},{y}, juste à côté de {label} ({blocked_cell[0]},{blocked_cell[1]}) ; "
+                        f"sa case est bloquée : aucun déplacement")
+            return f"tu es déjà en {x},{y}, sur {label} : aucun déplacement"
         a["task"] = {"kind": "move", "path": [list(c) for c in path], "goals": [list(g) for g in goals],
                      "label": f"va vers {label}"}
         return None
@@ -840,6 +962,9 @@ class Engine:
                 g = self.agent(a["guardian"]) if a["guardian"] else None
                 if g and g["alive"] and not g["left"]:
                     a["pos"] = list(g["pos"])
+        # Charges évaluées après les mouvements et transferts du pas ; les collectes du pas suivant
+        # voient le nouvel état (état commun figé pendant un pas).
+        self._update_plates()
         self._perception_pass()
         self.s["last_holders"] = {k: list(v) for k, v in self._holders.items()}
 
@@ -853,7 +978,13 @@ class Engine:
         return self.events
 
     def _deliver_speech(self, speeches, start_pos):
+        """Émission (une fois, journalisée), réception (toute personne à portée), réveil (filtré).
+
+        Le texte est toujours livré et consultable ; seul le réveil est limité : une redite de la même
+        voix ne réveille pas, et une même voix ne réveille un auditeur qu'une fois par
+        `speech_wake_gap_steps` pas."""
         radius = self.sc["hearing_radius"]
+        gap = self.rule("speech_wake_gap_steps")
         for aid, text in speeches:
             spk = self.agent(aid)
             self.ev("parole", f"{spk['name']} : « {text} »", aid, say=text)
@@ -866,18 +997,25 @@ class Engine:
                     continue
                 if not self.within(start_pos.get(b["id"], tuple(b["pos"])), start_pos[aid], radius):
                     continue
-                # Une redite de la même personne ne réveille pas : on l'entend, sans être relancé.
                 again = any(similar(text, c["text"]) for c in (b.get("convo") or [])[-6:]
                             if c["who"] == aid)
+                woke = b.setdefault("heard_wake", {})
+                wake = not again and self.step - woke.get(aid, -10 ** 6) >= gap
+                if wake:
+                    woke[aid] = self.step
                 d_word = direction_word(start_pos[b["id"]], start_pos[aid])
                 if aid in b["known_people"]:
                     where = "tout près" if aid in b["visible_people"] else f"depuis le {d_word}, sans être visible"
                     line = f"{spk['name']} dit ({where}) : « {text} »"
                     label = spk["name"] if aid in b["visible_people"] else f"{spk['name']} (depuis le {d_word})"
                 else:
-                    line = f"Une voix inconnue, quelque part vers le {d_word}, dit : « {text} »"
-                    label = f"voix inconnue (vers le {d_word})"
-                self.tell(b, line, wake=not again)
+                    # Jamais le vrai nom d'une voix jamais vue : un alias stable propre à l'auditeur.
+                    voices = b.setdefault("voices", {})
+                    alias = voices.setdefault(aid, f"voix {len(voices) + 1}")
+                    line = f"Une voix inconnue ({alias}), quelque part vers le {d_word}, dit : « {text} »"
+                    label = f"{alias}, inconnue (vers le {d_word})"
+                self.tell(b, line, wake=wake)
+                self.remember(b, f"Entendu : {line}")
                 self.convo_add(b, aid, label, text, f"[{self.hhmm()}] {line}")
                 self._first_contact(f"{b['name']} entend {spk['name']} pour la première fois.", aid, b["id"])
         self.s["speech_log"] = self.s["speech_log"][-30:]
@@ -898,6 +1036,72 @@ class Engine:
                     self.tell(a, f"Tu aperçois {p['name']} ({self.describe(p)}) en {p['pos'][0]},{p['pos'][1]}.",
                               wake=True)
                 self._first_contact(f"{a['name']} aperçoit {p['name']}.", a["id"], pid)
+
+    # --- plaques, pierres, grille ------------------------------------------
+    def plate_loaded(self, o: dict) -> bool:
+        if any(i["kind"] == "stone" for i in self.ground_items(*o["pos"])):
+            return True
+        if self.rule("plates_weight_people"):
+            return any(p["pos"] == o["pos"] and self.stage(p) != "nourrisson" for p in self.residents())
+        return False
+
+    def _update_plates(self, silent: bool = False):
+        """Évalue les charges et applique les effets. Seuls les changements perceptibles sont décrits
+        (à qui voit la plaque ou ce qu'elle commande), sans jamais nommer le lien entre les deux."""
+        plates = {oid: o for oid, o in self.s["objects"].items() if o["kind"] == "plate"}
+        if not plates:
+            return
+        changes: list[tuple[dict, str]] = []
+        for o in plates.values():
+            now = self.plate_loaded(o)
+            if o.get("pressed") != now:
+                if "pressed" in o:
+                    changes.append((o, f"{o['name'].capitalize()} " + ("s'enfonce." if now else "remonte.")))
+                o["pressed"] = now
+        for o in self.s["objects"].values():
+            if o.get("plate"):
+                now = bool(plates.get(o["plate"], {}).get("pressed"))
+                if o.get("open") != now:
+                    if "open" in o:
+                        word = ("Le couvercle du puits glisse et s'ouvre." if now else
+                                "Un couvercle de pierre se referme sur le puits.") if o["kind"] == "well" else \
+                               ("La grille du potager se relève." if now else "Une grille de fer retombe sur le potager.")
+                        changes.append((o, word))
+                    o["open"] = now
+            elif o["kind"] == "arch" and o.get("plates"):
+                now = all(plates.get(p, {}).get("pressed") for p in o["plates"])
+                under = [p for p in self.residents() if p["pos"] == o["pos"]]
+                if not now and o.get("open") and under:
+                    if not silent:
+                        for p in under:
+                            self.tell(p, "La grille de l'arche descend, bute sur toi et reste levée.", wake=True)
+                    now = True
+                if o.get("open") != now:
+                    if "open" in o:
+                        changes.append((o, "La grille de l'arche se lève." if now else "La grille de l'arche redescend."))
+                        self.ev("arche", "La grille de l'arche se lève." if now else "La grille de l'arche redescend.")
+                        if now and self.s["milestones"].get("gate_open") is None:
+                            self.s["milestones"]["gate_open"] = self.step
+                            self.ev("jalon", "Première ouverture de la grille de l'arche.")
+                    o["open"] = now
+                    self.s["gate_open"] = now
+        if silent or not changes:
+            return
+        for b in self.residents():
+            if self.stage(b) == "nourrisson":
+                continue
+            vis = self.visible_cells(b)
+            seen = [txt for o, txt in changes if tuple(o["pos"]) in vis]
+            if seen:
+                self.tell(b, " ".join(seen), wake=True)
+            arch_heard = [o for o, _ in changes if o["kind"] == "arch" and tuple(o["pos"]) not in vis
+                          and self.within(b["pos"], o["pos"], self.sc["hearing_radius"] + 2)]
+            if arch_heard:
+                self.tell(b, f"Tu entends un long grincement de fer, vers le "
+                             f"{direction_word(b['pos'], arch_heard[0]['pos'])}.", wake=True)
+        for o, txt in changes:
+            if o["kind"] != "arch":
+                self.ev("mecanisme", txt, None, object=o["id"])
 
     def _done(self, a: dict, text: str | None = None):
         a["task"] = None
@@ -921,6 +1125,12 @@ class Engine:
                 else:
                     a["task"] = None
                 return
+            slow = self.rule("stone_steps_per_cell") if self.held(a["id"], "stone") else 1
+            if slow > 1:
+                t["effort"] = t.get("effort", 0) + 1
+                if t["effort"] < slow:
+                    return  # la pierre roule lentement : on progresse d'une case tous les `slow` pas
+                t["effort"] = 0
             a["pos"] = [nx, ny]
             self._moved.add(a["id"])
             t["path"].pop(0)
@@ -936,6 +1146,7 @@ class Engine:
                 self._done(a, f"Fin du maintien de {dev['name']}.")
         elif kind == "wait":
             if self.step + 1 >= t["until"]:
+                self._result(a, "terminé")
                 self._done(a)
         elif kind == "once":
             d = t["d"]
@@ -964,10 +1175,8 @@ class Engine:
         return o
 
     def _do_talk(self, a, d):
-        radius = self.sc["hearing_radius"]
-        heard = any(b["id"] != a["id"] and self.stage(b) != "nourrisson" and self.within(a["pos"], b["pos"], radius)
-                    for b in self.residents())
-        return None if heard else "Tu as parlé à voix haute. Aucune réponse : personne ne semble t'entendre."
+        # Aucun verdict omniscient sur la présence d'auditeurs : seule l'absence de réponse s'observe.
+        return None
 
     def _do_inspect(self, a, d):
         target = d["target"]
@@ -977,13 +1186,13 @@ class Engine:
                 raise _Refused("case trop éloignée (il faut être à côté)")
             objs = self.objects_at(*cell)
             if objs:
-                return self._inspect_object(a, objs[0])
+                return self._inspect_full(a, objs[0])
             return self._inspect_cell(a, cell)
         o = self.find_object(target, a)
         if o:
             if chebyshev(a["pos"], o["pos"]) > 1:
                 raise _Refused(f"{o['name']} est trop loin pour l'examiner")
-            return self._inspect_object(a, o)
+            return self._inspect_full(a, o)
         p = self.find_person(target, a)
         if p and p["id"] != a["id"]:
             if p["id"] not in a["visible_people"] or chebyshev(a["pos"], p["pos"]) > 2:
@@ -991,13 +1200,27 @@ class Engine:
             tools = [ITEM_LABEL[i["kind"]] for i in self.held(p["id"]) if i["kind"] not in PORTION_KINDS]
             return (f"{p['name']} : {self.describe(p)}" + (f", porte : {', '.join(tools)}." if tools else ".")
                     + (" Semble affaibli·e." if min(p["satiety"], p["hydration"]) < 30 else ""))
-        i = self.find_held(a, target)
+        i = self.find_held(a, target) or self._ground_near(a, target)
         if i:
             return {"pickaxe": "Une pioche solide au manche usé, au fer lourd.",
                     "basket": "Un panier tressé : il permet de porter davantage de portions.",
                     "water": "Une portion d'eau fraîche.",
-                    "food": "Une portion de légumes du potager."}[i["kind"]]
+                    "food": "Une portion de légumes du potager.",
+                    "stone": STONE_TEXT}[i["kind"]]
         raise _Refused(f"rien à examiner sous le nom « {target} »")
+
+    def _ground_near(self, a: dict, text: str, kind: str | None = None) -> dict | None:
+        """Objet au sol sur sa case ou une case orthogonalement voisine (le plus proche d'abord)."""
+        kind = kind or self.item_kind(text)
+        cand = [i for i in self.s["items"].values() if i["holder"] is None and i["pos"]
+                and manhattan(a["pos"], i["pos"]) <= 1 and (i["id"] == text or (kind and i["kind"] == kind))]
+        cand.sort(key=lambda i: (manhattan(a["pos"], i["pos"]), i["id"]))
+        return cand[0] if cand else None
+
+    def _inspect_full(self, a, o):
+        txt = self._inspect_object(a, o)
+        stones = [i for i in self.ground_items(*o["pos"]) if i["kind"] == "stone"]
+        return txt + (" Une grosse pierre ronde repose dessus." if stones else "")
 
     def _inspect_cell(self, a, cell):
         x, y = cell
@@ -1013,7 +1236,8 @@ class Engine:
                     f"La pierre ({x},{y}) est fendue de part en part, elle paraît fragile."][min(hits, 3)]
         items = self.ground_items(x, y)
         if items:
-            return f"Au sol en {x},{y} : " + ", ".join(ITEM_LABEL[i["kind"]] for i in items) + "."
+            txt = f"Au sol en {x},{y} : " + ", ".join(ITEM_LABEL[i["kind"]] for i in items) + "."
+            return txt + (" " + STONE_TEXT if any(i["kind"] == "stone" for i in items) else "")
         return f"De l'herbe en {x},{y}, rien de particulier."
 
     def _inspect_object(self, a, o):
@@ -1038,12 +1262,22 @@ class Engine:
                     "représentée par une femme et un homme. Les dalles sont interchangeables.")
             self.fact(a, "dalles", "Règle de l'arche : " + rule)
             return "En examinant de plus près, une règle est gravée : « " + rule + " »"
+        if k == "plate":
+            return (f"{o['name'].capitalize()} : une plaque de pierre carrée encastrée dans le sol. "
+                    + ("Elle est enfoncée." if o.get("pressed") else "Elle affleure le sol."))
+        if k == "arch" and self.plates_mode():
+            return ("Une arche de pierre dans le mur. Sa lourde grille est levée : on peut passer de l'autre côté."
+                    if o.get("open") else "Une arche de pierre dans le mur, fermée par une lourde grille de fer.")
         if k == "arch":
             return "Une arche de pierre ouverte sur le dehors. On peut partir (LEAVE) en se tenant à côté." \
                 if self.s["arch_open"] else "Une arche de pierre gravée au-dessus du mur, scellée. Rien ne la traverse."
         if k == "well":
+            if not o.get("open", True):
+                return "Un puits, fermé par un lourd couvercle de pierre. On ne peut pas y puiser."
             return "Un puits d'eau claire. On peut y puiser une portion d'eau à la fois (COLLECT)."
         if k == "garden":
+            if not o.get("open", True):
+                return "Un potager, fermé par une grille de fer. On ne peut rien y cueillir."
             return "Un potager généreux. On peut y cueillir une portion de nourriture à la fois (COLLECT)."
         if k == "house":
             own = " C'est ta maison." if a.get("home") == o["id"] else ""
@@ -1100,6 +1334,8 @@ class Engine:
         o = self._near_object(a, d["target"], 1, manhattan)
         if o["kind"] not in ("well", "garden"):
             raise _Refused(f"on ne peut rien prélever sur {o['name']}")
+        if not o.get("open", True):
+            raise _Refused(f"{o['name']} est {self.state_word(o)} : on ne peut rien y prendre")
         if self.portions(a["id"]) >= self.capacity(a["id"]):
             raise _Refused(f"tu portes déjà le maximum ({self.capacity(a['id'])} portions)")
         kind = "water" if o["kind"] == "well" else "food"
@@ -1122,12 +1358,24 @@ class Engine:
         here = self.ground_items(*a["pos"])
         kind = self.item_kind(d["item"])
         cand = [i for i in here if i["id"] == d["item"] or (kind and i["kind"] == kind)]
-        if not cand:
+        item = sorted(cand, key=lambda i: i["id"])[0] if cand else None
+        if item is None:
+            near = self._ground_near(a, d["item"], kind)
+            if near and near["kind"] == "stone":
+                item = near  # une pierre se fait rouler depuis une case voisine
+        if item is None:
             raise _Refused("rien de tel au sol ici")
-        item = sorted(cand, key=lambda i: i["id"])[0]
         if item["kind"] in PORTION_KINDS and self.portions(a["id"]) >= self.capacity(a["id"]):
             raise _Refused("tu ne peux pas porter davantage")
+        if item["kind"] == "stone" and self.held(a["id"], "stone"):
+            raise _Refused("tu fais déjà rouler une pierre : une seule à la fois")
+        src = list(item["pos"])
         item["holder"], item["pos"] = a["id"], None
+        if item["kind"] == "stone":
+            self.ev("objet", f"{a['name']} fait rouler la pierre de {src[0]},{src[1]}.", a["id"], cell=src)
+            return (f"Tu fais rouler la pierre de {src[0]},{src[1]} jusqu'à toi : elle t'accompagne "
+                    f"(déplacements plus lents, {self.rule('stone_steps_per_cell') * self.sc['minutes_per_step']} "
+                    "min par case). DROP pour la laisser.")
         self.ev("objet", f"{a['name']} ramasse {ITEM_LABEL[item['kind']]}.", a["id"])
         return f"Tu ramasses {ITEM_LABEL[item['kind']]}."
 
@@ -1137,9 +1385,24 @@ class Engine:
             raise _Refused(f"tu ne possèdes pas « {d['item']} »")
         if item["kind"] == "basket" and self.portions(a["id"]) > self.sc["carry_capacity"]:
             raise _Refused("pose d'abord des portions : sans panier tu ne peux pas toutes les porter")
-        item["holder"], item["pos"] = None, list(a["pos"])
-        self.ev("objet", f"{a['name']} pose {ITEM_LABEL[item['kind']]} au sol en {a['pos'][0]},{a['pos'][1]}.", a["id"])
-        return f"Tu poses {ITEM_LABEL[item['kind']]} au sol."
+        cell = tuple(a["pos"])
+        if d.get("target"):
+            cell = parse_cell(d["target"])
+            if not cell:
+                o = self.find_object(d["target"], a)
+                if not o:
+                    raise _Refused(f"endroit inconnu : « {d['target']} »")
+                cell = tuple(o["pos"])
+            if manhattan(a["pos"], cell) > 1:
+                raise _Refused("on ne pose un objet que sur sa case ou une case voisine")
+            if cell != tuple(a["pos"]) and not self.passable(*cell):
+                raise _Refused(f"impossible de poser quelque chose en {cell[0]},{cell[1]}")
+        item["holder"], item["pos"] = None, list(cell)
+        label = ITEM_LABEL[item["kind"]]
+        self.ev("objet", f"{a['name']} pose {label} au sol en {cell[0]},{cell[1]}.", a["id"], cell=list(cell))
+        if item["kind"] == "stone":
+            return f"Tu laisses la pierre en {cell[0]},{cell[1]}."
+        return f"Tu poses {label} au sol en {cell[0]},{cell[1]}."
 
     def _do_give(self, a, d):
         p = self.find_person(d["target"], a)
@@ -1330,6 +1593,8 @@ class Engine:
         return f"Textes dans {box['name']} : {listing}. Utilise READ avec l'identifiant pour lire."
 
     def _do_leave(self, a, d):
+        if self.plates_mode():
+            raise _Refused("l'arche ne mène pas hors du monde : elle relie les deux côtés du mur")
         if not self.s["arch_open"]:
             raise _Refused("l'arche est scellée")
         arch = self.sc["arch"]
@@ -1349,6 +1614,8 @@ class Engine:
 
     # --- contrôles ---------------------------------------------------------
     def _check_control(self) -> str | None:
+        if not self.rule("daily_control"):
+            return None
         if clock.minute_of_day(self.sc, self.step) != self._minutes("control_time"):
             return None
         buttons = [o for o in self.s["objects"].values() if o["kind"] == "button"]
@@ -1369,6 +1636,8 @@ class Engine:
                 f"{', '.join(missing) if missing else 'boutons'} non maintenu(s). Le monde disparaît.")
 
     def _check_arch(self):
+        if self.plates_mode():
+            return
         slabs = sorted((o for o in self.s["objects"].values() if o["kind"] == "slab"), key=lambda o: o["id"])
         holders = []
         for sl in slabs:
@@ -1424,15 +1693,26 @@ class Engine:
             if not a["alive"]:
                 continue
             for gauge, word in (("hydration", "Tu as soif"), ("satiety", "Tu as faim")):
+                name = GAUGES[gauge][0]
                 for t in THRESHOLDS:
                     tag = f"{gauge}{t}"
                     if a[gauge] <= t and tag not in a["thresholds"]:
                         a["thresholds"].append(tag)
                         if self.stage(a) != "nourrisson":
-                            self.tell(a, f"{word} ({'hydratation' if gauge == 'hydration' else 'satiété'} "
-                                         f"{a[gauge]}/100).", wake=True)
+                            self.tell(a, f"{word} ({name} {a[gauge]}/100 ; {self.depletion_text_at(a, gauge)}).",
+                                      wake=True)
                     elif a[gauge] > t + 5 and tag in a["thresholds"]:
                         a["thresholds"].remove(tag)
+                # Dernier réveil, une seule fois, quand le zéro tombera dans la dernière demi-heure.
+                tag = f"{gauge}_last"
+                p = self.depletion(a, gauge, self.step + 1)
+                if p and p[1] <= self.rule("last_warning_minutes") and tag not in a["thresholds"]:
+                    a["thresholds"].append(tag)
+                    if self.stage(a) != "nourrisson":
+                        self.tell(a, f"Tu es au bord de l'épuisement ({name} {a[gauge]}/100) : "
+                                     f"{self.depletion_text_at(a, gauge)}.", wake=True)
+                elif tag in a["thresholds"] and (not p or p[1] > self.rule("last_warning_minutes") + 30):
+                    a["thresholds"].remove(tag)
 
     def _feed_infant(self, c: dict):
         g = self.agent(c["guardian"]) if c["guardian"] else None
@@ -1496,6 +1776,10 @@ class Engine:
         if control_loss:
             return self._end("defaite", control_loss)
         res = self.residents()
+        if self.plates_mode():
+            if len(res) < 2:
+                return self._end("defaite", "Moins de deux habitants vivants : le monde s'éteint.")
+            return None
         if self.s["arch_open"]:
             if not res:
                 return self._end("sortie", "Tous les habitants ont quitté le monde par l'arche.")
@@ -1514,6 +1798,10 @@ class Engine:
         self.s["outcome"] = outcome
         self.s["end_reason"] = reason
         self.ev("fin", f"FIN DU MONDE n°{self.s['world_id']} — {reason}", outcome=outcome)
+
+
+STONE_TEXT = ("Une grosse pierre ronde, très lourde. On peut la faire rouler avec soi (PICK_UP, aussi depuis "
+              "une case voisine) puis la laisser (DROP, sur sa case ou une case voisine).")
 
 
 class _Refused(Exception):

@@ -16,6 +16,7 @@ from .chronicle import summarize
 from .memory import consolidate, is_boundary
 from .engine import Engine, new_world
 from .ollama import OllamaClient, OllamaUnavailable
+from .prompt import versions
 
 
 class Runner(threading.Thread):
@@ -96,8 +97,15 @@ class Runner(threading.Thread):
 
     def _load_or_create(self):
         row = self.store.active_world()
-        if row:
-            state = json.loads(row["state"])
+        state = json.loads(row["state"]) if row else None
+        if state and state["scenario"].get("name", "eden") != self.scenario.get("name", "eden"):
+            # Le scénario configuré a changé : l'ancien monde est suspendu (conservé), un nouveau commence.
+            self.store.add_snapshot(row["id"], state, "avant changement de scénario")
+            self.store.set_world_status(row["id"], "suspendu")
+            self.log(f"Monde n°{row['id']} (scénario « {state['scenario'].get('name', 'eden')} ») suspendu : "
+                     f"le scénario configuré est désormais « {self.scenario.get('name')} ».")
+            state = None
+        if state:
             self.world_id = row["id"]
             self.log(f"Reprise du monde n°{row['id']} au {clock.label(state['scenario'], state['step'])}.")
         else:
@@ -107,6 +115,9 @@ class Runner(threading.Thread):
     def _create_world(self, seed: int | None = None) -> dict:
         seed = seed if seed is not None else self.store.next_seed()
         state = new_world(self.scenario, seed)
+        state["meta"] = {**versions(self.scenario), "model": self.model_info,
+                         "ollama_options": {k: v for k, v in self.cfg["ollama"].items() if k not in ("host",)},
+                         "seed": seed, "model_seed": None}
         wid = self.store.create_world(state, self.controller.name if self.controller else "?")
         self.log(f"Nouveau monde n°{wid} (graine {seed}).")
         return state
@@ -231,7 +242,8 @@ class Runner(threading.Thread):
                     rec = {"step": eng.step, "agent": aid, "decision": r.get("decision"), "error": r.get("error"),
                            "raw": meta.get("raw"), "controller": meta.get("controller"),
                            "latency": meta.get("latency", 0), "tokens_in": meta.get("tokens_in", 0),
-                           "tokens_out": meta.get("tokens_out", 0), "calls": meta.get("calls", 0)}
+                           "tokens_out": meta.get("tokens_out", 0), "calls": meta.get("calls", 0),
+                           "prompt": meta.get("prompt")}
                     records.append(rec)
                     with self.lock:
                         self.last_calls[aid] = {**rec, "prompt": meta.get("prompt"), "at": eng.now(),

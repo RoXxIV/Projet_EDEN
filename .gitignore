@@ -9,3 +9,4 @@ EDEN.exe
 *.db-wal
 *.db-shm
 *.log
+archives/

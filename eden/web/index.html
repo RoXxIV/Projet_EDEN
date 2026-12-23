@@ -14,12 +14,23 @@
     <template v-if="w">
       <div class="pill">Monde n°{{ w.id }}<span v-if="w.parent"> · branche de {{ w.parent.world }}</span></div>
       <div class="clock">Jour {{ w.day }} · {{ w.time }}</div>
-      <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
-      <div class="pill">Boutons :
-        <span v-for="(on, id) in w.buttons" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('bouton_','') }} {{ on ? '●' : '○' }}</span>
-      </div>
+      <template v-if="w.daily_control">
+        <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
+        <div class="pill">Boutons :
+          <span v-for="(on, id) in w.buttons" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('bouton_','') }} {{ on ? '●' : '○' }}</span>
+        </div>
+      </template>
+      <template v-else>
+        <div class="pill">Plaques :
+          <span v-for="(on, id) in w.plates" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('plaque_','') }} {{ on ? '●' : '○' }}</span>
+        </div>
+        <div class="pill">
+          <span v-for="(on, id) in w.resources" :key="id" class="led" :class="{on}">{{ id }} {{ on ? 'ouvert' : 'fermé' }}</span>
+        </div>
+      </template>
       <div class="pill">Habitants : {{ w.population }}</div>
       <div class="pill" v-if="w.arch_open">Arche ouverte</div>
+      <div class="pill" v-if="w.gate_open">Grille de l'arche levée</div>
     </template>
     <div class="spacer"></div>
     <div class="pill state" :class="st.status && st.status.state">{{ stateLabel }}</div>
@@ -106,9 +117,10 @@
           <li>Premier contact : {{ w.milestones.first_contact || '—' }}</li>
           <li>Brèche dans le mur : {{ w.milestones.breach || '—' }}</li>
           <li>Premier transfert : {{ w.milestones.first_transfer || '—' }}</li>
-          <li>Contrôles réussis : {{ w.milestones.controls_ok }}</li>
+          <li v-if="w.daily_control">Contrôles réussis : {{ w.milestones.controls_ok }}</li>
           <li>Naissances : {{ w.milestones.births }}</li>
-          <li>Ouverture de l'arche : {{ w.milestones.arch_open || '—' }}</li>
+          <li v-if="w.daily_control">Ouverture de l'arche : {{ w.milestones.arch_open || '—' }}</li>
+          <li v-else>Première levée de la grille : {{ w.milestones.gate_open || '—' }}</li>
         </ul>
       </div>
     </section>
@@ -230,7 +242,22 @@
         </table>
       </div>
 
-      <div v-if="tab === 'regles'" class="rules small">
+      <div v-if="tab === 'regles' && w && w.scenario === 'pierres'" class="rules small">
+        <h3>Rappel des règles (scénario « pierres »)</h3>
+        <ul>
+          <li>Monde de 21 × 15 cases coupé par un mur (colonne x = 10). À l'ouest : Lina, une maison, le <b>puits</b> (eau) et une <b>pioche</b>. À l'est : Noé, une maison, le <b>potager</b> (nourriture) et un <b>panier</b>. Noé n'a pas d'eau de son côté.</li>
+          <li>Un pas = 5 minutes virtuelles. Toutes les 30 min : −1 satiété, −2 hydratation. Une portion rend 40 points. À 0 : mort. Sans eau on tient 25 h, sans nourriture 50 h.</li>
+          <li><b>Plus de contrôle à 18 h.</b> Le monde ne disparaît que s'il reste moins de deux habitants.</li>
+          <li>Quatre plaques au sol (aux noms neutres). Le puits ne s'ouvre que si la plaque 1 est chargée, le potager que si la plaque 4 l'est. Au départ, une pierre repose sur chacune : les ressources sont ouvertes.</li>
+          <li>L'arche (au nord, dans le mur) est une grille entre les deux côtés. Elle se lève quand les plaques 2 (ouest) et 3 (est) sont chargées en même temps, et redescend dès que l'une se libère, sauf si quelqu'un est dessous.</li>
+          <li>Une plaque est chargée par une pierre ou par une personne debout dessus. Une pierre se fait rouler (PICK_UP, aussi depuis une case voisine), une seule à la fois, à 10 min par case, puis se laisse (DROP) sur sa case ou une case voisine. Retirer sa pierre de sa plaque de ressource ferme cette ressource.</li>
+          <li>Personne ne leur explique le lien entre plaques, pierres, puits, potager et arche : ils ne voient que les effets (« la plaque remonte », « un couvercle se referme », « la grille se lève »).</li>
+          <li>Autre voie : quatre coups de pioche sur <b>la même case</b> du mur ouvrent un passage.</li>
+          <li>Famille : deux adultes non apparentés, côte à côte, proposent et acceptent librement. Naissance 2 jours plus tard ; adulte à 5 jours.</li>
+          <li>Vue et ouïe : 6 cases ; le son traverse le mur, pas la vue (sauf par l'arche ouverte).</li>
+        </ul>
+      </div>
+      <div v-if="tab === 'regles' && !(w && w.scenario === 'pierres')" class="rules small">
         <h3>Rappel des règles (scénario « eden »)</h3>
         <ul>
           <li>Monde de 21 × 15 cases coupé par un mur (colonne x = 10). À l'ouest : Lina, une maison, le <b>puits</b> (eau) et une <b>pioche</b>. À l'est : Noé, une maison, le <b>potager</b> (nourriture) et un <b>panier</b>.</li>

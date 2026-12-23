@@ -19,7 +19,7 @@ DEFAULT_CONFIG = {
     },
     "server": {"host": "127.0.0.1", "port": 8765, "open_browser": True},
     "simulation": {
-        "scenario": "eden",
+        "scenario": "pierres",
         "real_minutes_per_day": 0,
         "pause_between_calls_ms": 150,
         "restart_delay_s": 20,
