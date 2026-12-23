@@ -887,7 +887,7 @@ class Engine:
                          "label": f"explore vers le {d['direction']}"}
             return None
         target = d["target"]
-        goals, label, blocked_cell = None, target, None
+        goals, label, blocked_cell, solid = None, target, None, False
         cell = parse_cell(target)
         if cell:
             if not self.in_bounds(*cell):
@@ -905,6 +905,7 @@ class Engine:
                 if o["kind"] in BLOCKING_KINDS or not self.known_passable(a, *o["pos"]):
                     goals = self.adjacent_cells(o["pos"])
                     blocked_cell = tuple(o["pos"])
+                    solid = o["kind"] in BLOCKING_KINDS
                 else:
                     goals = {tuple(o["pos"])}
                 label = o["name"]
@@ -921,6 +922,11 @@ class Engine:
             return f"aucun chemin connu d'ici vers {label} (d'après les cases que tu as vues)"
         if not path:
             x, y = a["pos"]
+            if blocked_cell and solid:
+                # Puits, potager… : on ne marche jamais dessus, on s'en sert depuis une case voisine.
+                return (f"tu es en {x},{y}, juste à côté de {label} ({blocked_cell[0]},{blocked_cell[1]}) : "
+                        f"tu es déjà assez près pour agir dessus d'ici ; on ne se tient pas sur sa case, "
+                        f"donc aucun déplacement")
             if blocked_cell:
                 return (f"tu es en {x},{y}, juste à côté de {label} ({blocked_cell[0]},{blocked_cell[1]}) ; "
                         f"sa case est bloquée : aucun déplacement")
