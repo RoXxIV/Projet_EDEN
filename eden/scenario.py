@@ -72,6 +72,7 @@ DEFAULT_SCENARIO: dict = {
     "stone_steps_per_cell": 2,    # rouler une pierre ralentit : 2 pas (10 min) par case
     "click_radius": 8,            # portée du clic d'une plaque (cases), pour qui ne la voit pas
     "speech_wake_gap_steps": 3,   # une même voix ne réveille un auditeur qu'une fois par 15 min
+    "speech_turns": False,        # tour de parole : au même pas, les habitants décident l'un après l'autre
     "last_warning_minutes": 30,   # réveil unique quand une jauge va tomber à zéro dans moins de 30 min
 }
 
@@ -83,6 +84,7 @@ PIERRES_OVERRIDE: dict = {
     "daily_control": False,
     "arch_mode": "plates",
     "hints": "neutral",
+    "speech_turns": True,
     "hearing_radius": 20,
     "coords": "lettres",
     "persistent_world": True,

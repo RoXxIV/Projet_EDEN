@@ -712,6 +712,9 @@ class Engine:
         if self.rule("daily_control") and mod == self._minutes("alarm_time"):
             self._alarm()
         self._start_plans(mod)
+        # Tour de parole : positions de départ du pas et décisions déjà appliquées (voir apply_early).
+        self._turn_pos = {a["id"]: tuple(a["pos"]) for a in self.residents()}
+        self._early = set()
         pending = []
         for a in self.residents():
             if self.stage(a) == "nourrisson":
@@ -1072,28 +1075,55 @@ class Engine:
         return None
 
     # --- phase 4 : exécution ----------------------------------------------
+    def turn_order(self, pending: list[str]) -> list[str]:
+        """Ordre dans lequel les habitants décident à ce pas. Avec le tour de parole, il alterne d'un pas à
+        l'autre, pour que personne n'ait toujours le premier mot."""
+        order = sorted(pending)
+        if self.rule("speech_turns") and self.step % 2:
+            order.reverse()
+        return order
+
+    def apply_early(self, aid: str, entry: dict) -> None:
+        """Tour de parole : la décision de `aid` est appliquée tout de suite, et sa parole livrée, avant que
+        l'habitant suivant décide. Il l'entend donc avant de choisir quoi répondre. Les déplacements et les
+        actions du pas restent exécutés ensemble dans apply_step. Sans la règle : rien (tout se fait dans
+        apply_step, comme avant)."""
+        if not self.rule("speech_turns") or self.s["ended"]:
+            return
+        say = self._apply_entry(aid, entry)
+        if say:
+            self._deliver_speech([(aid, say)], self._turn_pos)
+        self._early.add(aid)
+
+    def _apply_entry(self, aid: str, entry: dict | None) -> str | None:
+        a = self.agent(aid)
+        if not a or not a["alive"] or a["left"]:
+            return None
+        entry = entry or {}
+        d = entry.get("decision")
+        err = entry.get("error")
+        if d is not None and err is None:
+            try:
+                d = normalize(d)
+            except DecisionError as e:
+                d, err = None, str(e)
+        return self.apply_decision(a, d, err)
+
     def apply_step(self, decisions: dict[str, dict]) -> list[dict]:
         """decisions : {agent_id: {"decision": dict} | {"error": str}}"""
         if self.s["ended"]:
             return self.events
-        start_pos = {a["id"]: tuple(a["pos"]) for a in self.residents()}
+        early = getattr(self, "_early", set())
+        start_pos = getattr(self, "_turn_pos", None) or {a["id"]: tuple(a["pos"]) for a in self.residents()}
         speeches = []
         for aid in sorted(decisions):
-            a = self.agent(aid)
-            if not a or not a["alive"] or a["left"]:
-                continue
-            entry = decisions[aid] or {}
-            d = entry.get("decision")
-            err = entry.get("error")
-            if d is not None and err is None:
-                try:
-                    d = normalize(d)
-                except DecisionError as e:
-                    d, err = None, str(e)
-            say = self.apply_decision(a, d, err)
+            if aid in early:
+                continue                       # déjà appliquée pendant le tour de parole
+            say = self._apply_entry(aid, decisions[aid])
             if say:
                 speeches.append((aid, say))
         self._deliver_speech(speeches, start_pos)
+        self._early = set()
 
         order = [a["id"] for a in self.residents()]
         derived(self.s["seed"], self.step, 1).shuffle(order)

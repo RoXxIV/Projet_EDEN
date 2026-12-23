@@ -25,10 +25,11 @@ def run_one(sc: dict, seed: int, controller, max_days: int, world_id: int = 1, o
     while not state["ended"] and state["step"] < limit:
         pending = eng.begin_step()
         decisions = {}
-        for aid in pending:
+        for aid in eng.turn_order(pending):
             r = controller.decide(eng, aid)
             calls += 1
             decisions[aid] = {"decision": r.get("decision"), "error": r.get("error")}
+            eng.apply_early(aid, decisions[aid])
         evs = eng.apply_step(decisions)
         if on_events:
             on_events(evs)

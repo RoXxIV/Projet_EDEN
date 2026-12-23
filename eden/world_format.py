@@ -37,7 +37,8 @@ KEYS = {
     "corps": {"jauge_max", "toutes_les_minutes", "soif_perte", "faim_perte", "portion_rend",
               "portions_portables", "bonus_panier"},
     "sens": {"vue", "ouie"},
-    "regles": {"mur", "pierres", "plaque_enfoncee_par_une_personne", "famille", "aide_aux_habitants"},
+    "regles": {"mur", "pierres", "plaque_enfoncee_par_une_personne", "famille", "aide_aux_habitants",
+               "tour_de_parole"},
     "regles.mur": {"cassable", "coups"},
     "regles.pierres": {"pas_par_case"},
     "regles.famille": {"gestation_jours", "autonomie_jours", "adulte_jours", "population_max"},
@@ -345,6 +346,10 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
                   ("adulte_jours", "adult_days"), ("population_max", "population_budget")):
         if k in fam:
             sc[ik] = number(fam[k], f"« regles », famille.{k}", 0, 1000)
+    if "tour_de_parole" in rules:
+        if not isinstance(rules["tour_de_parole"], bool):
+            raise ScenarioError("« regles », tour_de_parole : true ou false")
+        sc["speech_turns"] = rules["tour_de_parole"]
     if "aide_aux_habitants" in rules:
         v = rules["aide_aux_habitants"]
         if v not in ("neutre", "guidee"):

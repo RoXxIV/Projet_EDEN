@@ -144,6 +144,7 @@ Les habitants de départ (au moins un).
 | `famille.adulte_jours` | 5 | âge adulte |
 | `famille.population_max` | 12 | plafond de population |
 | `aide_aux_habitants` | `"neutre"` | `"neutre"` : verbes seuls ; `"guidee"` : actions pré-remplies sur les objets proches |
+| `tour_de_parole` | `true` | Quand plusieurs habitants décident au même moment, ils décident l'un après l'autre (l'ordre alterne à chaque pas) : le second entend la phrase du premier avant de choisir. `false` : ils décident ensemble et se parlent par-dessus. Aucun appel au modèle en plus. |
 
 ### `livres`
 

@@ -234,12 +234,13 @@ class Runner(threading.Thread):
             pending = eng.begin_step()
             decisions, records = {}, []
             try:
-                for aid in pending:
+                for aid in eng.turn_order(pending):
                     a = eng.agent(aid)
                     self.set_status("reflexion", f"{a['name']} réfléchit…", thinking=aid)
                     r = self.controller.decide(eng, aid)
                     meta = r.get("meta", {})
                     decisions[aid] = {"decision": r.get("decision"), "error": r.get("error")}
+                    eng.apply_early(aid, decisions[aid])     # tour de parole : le suivant l'entend avant de décider
                     rec = {"step": eng.step, "agent": aid, "decision": r.get("decision"), "error": r.get("error"),
                            "raw": meta.get("raw"), "controller": meta.get("controller"),
                            "latency": meta.get("latency", 0), "tokens_in": meta.get("tokens_in", 0),

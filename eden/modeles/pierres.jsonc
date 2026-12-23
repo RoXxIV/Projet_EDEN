@@ -100,7 +100,8 @@
     "pierres": { "pas_par_case": 2 },                    // rouler une pierre ralentit (2 pas = 10 min par case)
     "plaque_enfoncee_par_une_personne": true,
     "famille": { "gestation_jours": 2, "autonomie_jours": 2, "adulte_jours": 5, "population_max": 12 },
-    "aide_aux_habitants": "neutre"                       // "neutre" ou "guidee" (actions suggérées sur les objets)
+    "aide_aux_habitants": "neutre",                      // "neutre" ou "guidee" (actions suggérées sur les objets)
+    "tour_de_parole": true                               // au même moment, ils décident l'un après l'autre : le second entend le premier
   },
 
   // ───────────── Livres de départ ─────────────

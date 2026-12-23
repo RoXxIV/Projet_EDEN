@@ -83,7 +83,8 @@
       "adulte_jours": 5,       // adulte à 5 jours
       "population_max": 12
     },
-    "aide_aux_habitants": "neutre"
+    "aide_aux_habitants": "neutre",
+    "tour_de_parole": true     // au même moment, ils décident l'un après l'autre : le second entend le premier
   },
 
   // ───────────── Livres de départ ─────────────
