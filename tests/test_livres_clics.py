@@ -64,11 +64,11 @@ def test_aller_ou_l_on_est_deja_n_est_pas_un_refus():
 def test_une_plaque_de_l_arche_fait_clic_et_fait_tressaillir_la_grille():
     eng = _eng()
     lina, noe = eng.agent("A"), eng.agent("B")
-    lina["pos"] = [8, 2]                       # I3 : plaque 1, près de l'arche
+    lina["pos"] = [8, 2]                       # I3 : plaque près de l'arche
     noe["pos"] = [12, 4]                       # à l'est, près de M3, sans voir I3 (mur)
     lina["inbox"].clear(); noe["inbox"].clear()
     eng._update_plates()
-    assert any("Sous tes pieds, plaque 1 s'enfonce avec un clic." in m for m in lina["inbox"])
+    assert any("Sous tes pieds, plaque I3 s'enfonce avec un clic." in m for m in lina["inbox"])
     assert any("grille tressaute, mais reste baissée" in m for m in lina["inbox"])
     assert any("clic" in m for m in noe["inbox"])
     assert not eng.s.get("gate_open")
@@ -103,6 +103,24 @@ def test_la_grammaire_de_read_demande_la_cible_avant_la_pensee():
 def test_l_etat_de_la_plaque_sous_ses_pieds_est_indique():
     eng = _eng()
     lina = eng.agent("A")
-    lina["pos"] = [6, 6]                       # G7 : plaque 3, chargée par sa pierre
+    lina["pos"] = [6, 6]                       # G7 : plaque chargée par sa pierre
     eng.update_knowledge(lina)
-    assert "POSITION : G7 (sur : plaque 3, enfoncée)." in build_observation(eng, lina)
+    assert "POSITION : G7 (sur : plaque G7, enfoncée)." in build_observation(eng, lina)
+
+
+def test_les_plaques_portent_le_nom_de_leur_case():
+    eng = _eng()
+    names = sorted(o["name"] for o in eng.s["objects"].values() if o["kind"] == "plate")
+    assert names == ["plaque G7", "plaque I3", "plaque M3", "plaque O7"]
+
+
+def test_deja_la_repete_est_signale_et_regroupe():
+    eng = _eng()
+    noe = eng.agent("B")
+    noe["pos"] = [14, 6]                       # O7, sur sa plaque
+    eng.update_knowledge(noe)
+    for _ in range(3):
+        eng.apply_decision(noe, {"action": "MOVE", "target": "plaque_o7"})
+    assert "(3e fois de suite)" in noe["inbox"][-1]
+    obs = build_observation(eng, noe)
+    assert obs.count("MOVE target=plaque_o7") == 1 and "(×3)" in obs

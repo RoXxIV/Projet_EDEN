@@ -79,7 +79,7 @@ Une entrée de légende est soit un **type**, soit `{ "type": …, "nom": …, "
 
 ### `noms`
 
-Noms donnés à des cases précises : `"noms": { "G5": "boîte à livres ouest" }`. Sans cela, les objets du même type sont numérotés dans l'ordre de lecture (« plaque 1 », « plaque 2 »…). Les habitants voient ces noms.
+Noms donnés à des cases précises : `"noms": { "G5": "boîte à livres ouest" }`. Sans cela, une plaque porte le nom de sa case (« plaque G7 »), et les autres objets du même type sont numérotés dans l'ordre de lecture (« maison 1 », « maison 2 »…). Les habitants voient ces noms.
 
 ### `mecanismes`
 

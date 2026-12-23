@@ -6,6 +6,7 @@ invisibles, le journal administrateur, la mémoire d'autrui ni la condition de v
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 
 from . import clock
@@ -375,11 +376,21 @@ def build_observation(eng: Engine, a: dict) -> str:
     acts = a.get("acts") or []
     if acts:
         L.append("TES DERNIÈRES ACTIONS (avec leur issue) :")
-        for n, x in enumerate(acts[-n_acts:], len(acts) - len(acts[-n_acts:])):
+        rows = []
+        for n, x in enumerate(acts):
             # Monde « pierres » : la phrase est déjà dans CONVERSATION RÉCENTE, on ne la répète pas ici.
             said = (" (en parlant)" if lean else f" en disant « {x['say']} »") if x.get("say") else ""
             res = x["res"] or ("en cours" if n == len(acts) - 1 and (a["task"] or a["queue"]) else "terminé")
-            L.append(f"- [{x['t']}] {x['txt']}{said} → {res}")
+            res = re.sub(r" \(\d+e fois de suite\)$", "", res) if lean else res
+            if lean and rows and rows[-1]["txt"] == x["txt"] + said and rows[-1]["res"] == res:
+                rows[-1]["n"] += 1
+                rows[-1]["t2"] = x["t"]
+                continue
+            rows.append({"t": x["t"], "t2": x["t"], "txt": x["txt"] + said, "res": res, "n": 1})
+        for r in rows[-n_acts:]:
+            when = r["t"] if r["n"] == 1 else f"{r['t']}–{r['t2']}"
+            times = f" (×{r['n']})" if r["n"] > 1 else ""
+            L.append(f"- [{when}] {r['txt']}{times} → {r['res']}")
 
     L.append("")
     L.append("ACTIONS UTILES ICI : " + "; ".join(applicable_hints(eng, a)) + ".")

@@ -794,6 +794,7 @@ class Engine:
     # --- phase 3 : décisions ----------------------------------------------
     def apply_decision(self, a: dict, d: dict | None, error: str | None = None):
         a["stats"]["decisions"] += 1
+        prev_arrived = a.pop("last_arrived", None)   # seulement d'une décision à la suivante
         a["wake"] = False
         speech = {c.get("line") for c in a.get("convo") or []}
         results = {x["res"] for x in a.get("acts") or [] if x.get("res")}
@@ -845,8 +846,12 @@ class Engine:
         err = self.start_action(a, d)
         if isinstance(err, Arrived):
             a["last_error"] = None
-            self.tell(a, str(err))
-            self._result(a, str(err))
+            same = prev_arrived and prev_arrived[0] == str(err)
+            n = prev_arrived[1] + 1 if same else 1
+            a["last_arrived"] = (str(err), n)
+            msg = str(err) + (f" ({n}e fois de suite)" if n >= 2 else "")
+            self.tell(a, msg)
+            self._result(a, msg)
             a["task"] = {"kind": "wait", "until": self.step + 1, "label": "attente"}
             return say
         if err:

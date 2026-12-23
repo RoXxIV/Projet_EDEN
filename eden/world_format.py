@@ -204,7 +204,8 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
     for x, y, kind, e in placed:
         if kind == "stone":
             continue
-        base_names[(x, y)] = names.get((x, y)) or e.get("nom") or DEFAULT_NAMES[kind]
+        default = f"plaque {cell_label(x, y)}" if kind == "plate" else DEFAULT_NAMES[kind]
+        base_names[(x, y)] = names.get((x, y)) or e.get("nom") or default
     counts = {}
     for nm in base_names.values():
         counts[nm] = counts.get(nm, 0) + 1

@@ -39,7 +39,8 @@
     "X": { "type": "plaque", "pierre": true }      // une plaque avec une pierre posée dessus
   },
 
-  // Noms donnés à des cases précises (sinon : « plaque 1 », « plaque 2 »… dans l'ordre de lecture).
+  // Noms donnés à des cases précises (sinon : une plaque porte le nom de sa case, « plaque G7 » ; les autres objets
+  // du même type sont numérotés dans l'ordre de lecture).
   "noms": {
     "G5": "boîte à livres ouest",
     "O5": "boîte à livres est"
