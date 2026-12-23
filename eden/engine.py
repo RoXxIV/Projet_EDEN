@@ -41,6 +41,10 @@ THRESHOLDS = (50, 25, 10)
 SIDES = {"ouest": "l'ouest", "est": "l'est"}
 GAUGES = {"hydration": ("hydratation", "boire"), "satiety": ("satiété", "manger")}
 NEGATIONS = {"ne", "n", "pas", "jamais", "aucun", "aucune", "non", "rien", "personne", "plus", "sans"}
+# Lieux et objets du monde (sans accents, comme say_key) : « au puits » et « au potager » ne sont pas une redite.
+# « est » n'y figure pas : c'est aussi le verbe être.
+PLACE_WORDS = {"puits", "potager", "maison", "maisons", "plaque", "plaques", "pierre", "pierres", "arche", "grille",
+               "mur", "breche", "boite", "livre", "livres", "eau", "nourriture", "nord", "sud", "ouest", "centre"}
 
 
 def de(kind: str) -> str:
@@ -62,7 +66,10 @@ def similar(t1: str, t2: str, threshold: float = 0.72) -> bool:
     if not a or not b:
         return False
     wa, wb = a.split(), b.split()
-    if {w for w in wa if w.isdigit()} != {w for w in wb if w.isdigit()}:
+    # Un mot qui contient un chiffre (case E6, heure 17h30, quantité 4) ou un lieu différent change le sens.
+    if {w for w in wa if any(ch.isdigit() for ch in w)} != {w for w in wb if any(ch.isdigit() for ch in w)}:
+        return False
+    if (set(wa) & PLACE_WORDS) != (set(wb) & PLACE_WORDS):
         return False
     if (set(wa) & NEGATIONS) != (set(wb) & NEGATIONS):
         return False

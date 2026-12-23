@@ -78,3 +78,34 @@ def test_le_regroupement_garde_les_changements_de_sens():
                               "text": txt, "self": who == "A", "line": None})
     lines = conversation_lines(lina, limit=10)
     assert len(lines) == 6
+
+
+def test_une_case_une_heure_ou_un_lieu_different_n_est_pas_une_redite():
+    from eden.engine import similar
+    assert not similar("Je vais chercher de l'eau au puits en E6.", "Je vais chercher de l'eau au puits en F6.")
+    assert not similar("Retrouve-moi près de la plaque à 17h30.", "Retrouve-moi près de la plaque à 18h30.")
+    assert not similar("Je vais aller près du puits.", "Je vais aller près du potager.")
+    assert similar("Je vais aller près du puits, attends-moi.", "Je vais aller près du puits, attends moi !")
+    assert similar("J'aimerais te connaître, Lina. As-tu des projets pour aujourd'hui ?",
+                   "J'aimerais mieux te connaître, Lina. As-tu des projets pour aujourd'hui ?")
+
+
+def test_un_nouveau_rendez_vous_reveille_l_auditeur():
+    eng = _eng("pierres")
+    lina, noe = eng.agent("A"), eng.agent("B")
+    lina["pos"], noe["pos"] = [9, 6], [11, 6]
+    woken = []
+    for msg in ("Rendez-vous près de la plaque à 17h30.", "Rendez-vous près de la plaque à 18h30."):
+        while True:                                          # attendre que Noé ait une décision à prendre
+            pending = eng.begin_step()
+            if "B" in pending:
+                break
+            eng.apply_step({aid: {"decision": {"action": "WAIT", "pensee": "t"}} for aid in pending})
+        eng.apply_step({aid: {"decision": {"action": "TALK", "say": msg, "pensee": "t"} if aid == "B"
+                              else {"action": "WAIT", "pensee": "t"}} for aid in pending})
+        woken.append(lina["heard_wake"].get("B"))
+        for _ in range(6):                                   # 30 min de jeu entre les deux messages
+            pending = eng.begin_step()
+            eng.apply_step({aid: {"decision": {"action": "WAIT", "pensee": "t"}} for aid in pending})
+    assert woken[0] is not None and woken[1] is not None and woken[1] > woken[0]
+    assert [c["text"][-7:] for c in lina["convo"]] == ["17h30.", "18h30."] or len(lina["convo"]) == 2
