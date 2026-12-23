@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDEN — observatoire</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%231b2a1f'/><path d='M8 2l5 12H3z' fill='%236fbf73'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="top">
+    <div class="brand">EDEN <small>v{{ st.version }}</small></div>
+    <template v-if="w">
+      <div class="pill">Monde n°{{ w.id }}<span v-if="w.parent"> · branche de {{ w.parent.world }}</span></div>
+      <div class="clock">Jour {{ w.day }} · {{ w.time }}</div>
+      <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
+      <div class="pill">Boutons :
+        <span v-for="(on, id) in w.buttons" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('bouton_','') }} {{ on ? '●' : '○' }}</span>
+      </div>
+      <div class="pill">Habitants : {{ w.population }}</div>
+      <div class="pill" v-if="w.arch_open">Arche ouverte</div>
+    </template>
+    <div class="spacer"></div>
+    <div class="pill state" :class="st.status && st.status.state">{{ stateLabel }}</div>
+    <div class="pill model" :title="st.model">{{ st.demo ? 'DÉMO — contrôleur de test' : st.model }}</div>
+  </header>
+
+  <div class="banner" v-if="st.status && st.status.message && st.status.state !== 'en_cours'">{{ st.status.message }}</div>
+  <div class="banner end" v-if="w && w.ended">{{ w.end_reason }}</div>
+
+  <main class="grid">
+    <section class="card mapcard">
+      <div class="card-head">
+        <h2>Vue du dessus</h2>
+        <div class="tools">
+          <select v-model="perspective" @change="snap()">
+            <option value="">Vue omnisciente</option>
+            <option v-for="a in livingAgents" :key="a.id" :value="a.id">Perception de {{ a.name }}</option>
+          </select>
+          <button class="primary" @click="snap()">📸 Générer la vue</button>
+          <label class="chk">Actualisation :
+            <select v-model.number="autoView">
+              <option :value="0">arrêt (vue figée)</option>
+              <option :value="500">0,5 s</option>
+              <option :value="1000">1 s</option>
+              <option :value="2000">2 s</option>
+              <option :value="10000">10 s</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas ref="cv" width="704" height="512" @click="clickMap"></canvas>
+        <div class="placeholder" v-if="!view">Cliquez sur « Générer la vue » pour figer le monde à cet instant.</div>
+      </div>
+      <div class="caption" v-if="view">
+        Vue figée au {{ view.clock }} (monde {{ view.world }})<span v-if="view.perspective"> — ce que perçoit {{ view.perspective.name }} :
+        zones sombres inconnues, voilées hors de vue</span>.
+      </div>
+      <div class="controls">
+        <button @click="ctl('pause')" v-if="!st.paused">⏸ Pause</button>
+        <button @click="ctl('resume')" v-else class="primary">▶ Reprendre</button>
+        <button @click="ctl('step', {n: 1})" title="Avance d'un pas (5 minutes virtuelles)">+5 min</button>
+        <button @click="ctl('step', {n: 12})">+1 h</button>
+        <label>Rythme :
+          <select :value="st.speed" @change="ctl('speed', {value: +$event.target.value})">
+            <option :value="0">maximum</option>
+            <option :value="10">1 jour = 10 min</option>
+            <option :value="30">1 jour = 30 min</option>
+            <option :value="60">1 jour = 1 h (éco)</option>
+            <option :value="180">1 jour = 3 h (très éco)</option>
+          </select>
+        </label>
+        <button @click="ctl('save', {reason: 'manuelle'})">💾 Sauvegarde</button>
+        <a class="btn" :href="'/api/export.jsonl?world=' + (w ? w.id : '')">Export JSONL</a>
+        <a class="btn" href="/api/bilan.csv">Bilan CSV</a>
+      </div>
+    </section>
+
+    <section class="card people">
+      <div class="card-head"><h2>Habitants</h2></div>
+      <div class="agents" v-if="w">
+        <div v-for="a in w.agents" :key="a.id" class="agent" :class="{sel: selected === a.id, dead: !a.alive, gone: a.left, thinking: a.thinking}"
+             @click="select(a.id)">
+          <div class="arow">
+            <span class="sex" :class="a.sex">{{ a.sex === 'F' ? '♀' : '♂' }}</span>
+            <b>{{ a.name }}</b>
+            <span class="muted">gén. {{ a.generation }} · {{ a.left ? 'parti·e' : a.stage }}<span v-if="a.age_days !== null"> · {{ a.age_days }} j</span></span>
+            <span class="think" v-if="a.thinking">réfléchit…</span>
+          </div>
+          <template v-if="a.alive && !a.left">
+            <div class="gauge"><span>Satiété</span><div class="bar"><i class="food" :style="{width: a.satiety + '%'}"></i></div><em>{{ a.satiety }}</em></div>
+            <div class="gauge"><span>Hydratation</span><div class="bar"><i class="water" :style="{width: a.hydration + '%'}"></i></div><em>{{ a.hydration }}</em></div>
+            <div class="small">📍 {{ a.pos[0] }},{{ a.pos[1] }} · {{ a.activity }}</div>
+            <div class="small thought" v-if="a.thought">💭 {{ a.thought }}</div>
+            <div class="small" v-if="Object.keys(a.inventory).length">🎒 {{ Object.entries(a.inventory).map(([k, n]) => n > 1 ? k + ' ×' + n : k).join(', ') }}</div>
+            <div class="alerts" v-if="a.alerts.length"><span v-for="x in a.alerts" :key="x">⚠ {{ x }}</span></div>
+          </template>
+          <div class="small" v-else-if="!a.alive">✝ mort·e de {{ a.death_cause }}</div>
+        </div>
+      </div>
+      <div class="milestones" v-if="w">
+        <h3>Jalons</h3>
+        <ul>
+          <li>Premier contact : {{ w.milestones.first_contact || '—' }}</li>
+          <li>Brèche dans le mur : {{ w.milestones.breach || '—' }}</li>
+          <li>Premier transfert : {{ w.milestones.first_transfer || '—' }}</li>
+          <li>Contrôles réussis : {{ w.milestones.controls_ok }}</li>
+          <li>Naissances : {{ w.milestones.births }}</li>
+          <li>Ouverture de l'arche : {{ w.milestones.arch_open || '—' }}</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card journal">
+      <div class="card-head">
+        <h2>Journal</h2>
+        <div class="tools">
+          <select v-model="fAgent"><option value="">Tous</option><option v-for="a in (w ? w.agents : [])" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          <select v-model="fType"><option value="">Tous types</option><option v-for="t in types" :key="t" :value="t">{{ t }}</option></select>
+          <label class="chk"><input type="checkbox" v-model="hideMinor"> masquer collectes/repas</label>
+        </div>
+      </div>
+      <div class="log" ref="log">
+        <div v-for="e in filteredEvents" :key="e.id" class="ev" :class="'t-' + e.type">
+          <span class="when">j{{ e.day }} {{ e.time }}</span><span class="type">{{ e.type }}</span><span class="txt">{{ e.text }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card details">
+      <div class="tabs">
+        <button v-for="t in tabs" :key="t.id" :class="{active: tab === t.id}" @click="tab = t.id; loadTab()">{{ t.label }}</button>
+      </div>
+
+      <div v-if="tab === 'chronique'">
+        <div class="tools chrono-tools">
+          <button class="primary" @click="ctl('chronicle'); setTimeout(loadTab, 15000)" :disabled="st.demo">📜 Résumer la journée en cours</button>
+          <span class="muted small" v-if="st.demo">Le chroniqueur utilise le modèle : indisponible en démo.</span>
+          <span class="muted small" v-else>Une chronique est écrite automatiquement à minuit et à la fin de chaque monde, par un chroniqueur hors jeu qui ne lit que le journal. Rien n'est renvoyé aux habitants.</span>
+        </div>
+        <p class="muted" v-if="!chronicles.length">Aucune chronique pour ce monde pour l'instant.</p>
+        <div class="chronicle" v-for="c in chronicles" :key="c.id">
+          <h4>Monde n°{{ c.world_id }} — {{ c.label }}</h4>
+          <p>{{ c.text }}</p>
+        </div>
+      </div>
+
+      <div v-if="tab === 'agent'">
+        <p class="muted" v-if="!agent">Cliquez sur un habitant pour voir sa généalogie, ses connaissances, ses engagements et ce qui est réellement fourni au modèle.</p>
+        <div v-else class="agentdetail">
+          <h3>{{ agent.name }} <span class="muted">({{ agent.sex === 'F' ? 'femme' : 'homme' }}, {{ agent.stage }}, génération {{ agent.generation }})</span></h3>
+          <div class="cols">
+            <div>
+              <h4>Traits</h4><div class="small"><span v-for="(v, k) in agent.traits" :key="k">{{ k }} {{ v }} · </span></div>
+              <h4>Famille</h4>
+              <div class="small" v-if="!agent.family.length">aucun lien</div>
+              <div class="small" v-for="f in agent.family" :key="f.rel + f.id">{{ f.rel }} : {{ f.name }}</div>
+              <h4>Ce qu'il/elle sait</h4>
+              <ul class="small"><li v-for="(v, k) in agent.facts" :key="k">{{ v }}</li></ul>
+              <h4>Notes personnelles</h4>
+              <ul class="small"><li v-for="m in agent.memos" :key="m">{{ m }}</li><li v-if="!agent.memos.length" class="muted">aucune</li></ul>
+              <h4>Souvenirs (mémoire résumée toutes les 6 h)</h4>
+              <ul class="small"><li v-for="m in (agent.memories || []).slice().reverse()" :key="m.step"><b>{{ m.label }}</b> : {{ m.text }}</li><li v-if="!(agent.memories || []).length" class="muted">pas encore (premier souvenir à la prochaine tranche de 6 h)</li></ul>
+              <h4>Conversation récente</h4>
+              <ul class="small"><li v-for="(c, i) in (agent.convo || [])" :key="i">[{{ c.t }}] <b>{{ c.label }}</b> : « {{ c.text }} »</li><li v-if="!(agent.convo || []).length" class="muted">aucune</li></ul>
+              <h4>Routines et engagements</h4>
+              <ul class="small">
+                <li v-for="p in agent.plans" :key="p.id">{{ p.id }} : {{ p.daily ? 'chaque jour' : 'une fois' }} à {{ p.start }} — {{ p.steps.map(s => s.action + (s.target ? ' ' + s.target : '')).join(' → ') }}</li>
+                <li v-if="agent.task">Tâche : {{ agent.task.label || agent.task.kind }}</li>
+                <li v-if="!agent.plans.length && !agent.task" class="muted">aucun</li>
+              </ul>
+              <h4>Personnes connues</h4>
+              <ul class="small"><li v-for="(p, id) in agent.known_people" :key="id">{{ p.name }} — vu·e en {{ p.pos[0] }},{{ p.pos[1] }}</li></ul>
+            </div>
+            <div>
+              <h4>Carte mentale</h4>
+              <pre class="ascii" v-if="agent.ascii">{{ agent.ascii }}</pre>
+              <h4>Dernier appel au modèle <span class="muted" v-if="agent.last_call && agent.last_call.at">({{ agent.last_call.at }}, {{ agent.last_call.controller }})</span></h4>
+              <div class="small" v-if="agent.last_call && agent.last_call.latency">{{ agent.last_call.latency.toFixed(1) }} s · {{ agent.last_call.tokens_in }} tokens entrée · {{ agent.last_call.tokens_out }} sortie</div>
+              <details v-if="agent.last_call && agent.last_call.prompt"><summary>Observation envoyée (prompt)</summary><pre class="prompt">{{ agent.last_call.prompt }}</pre></details>
+              <div v-if="agent.last_call && agent.last_call.raw"><b class="small">Réponse brute :</b><pre class="prompt">{{ agent.last_call.raw }}</pre></div>
+              <div v-if="agent.last_call && agent.last_call.error" class="alerts"><span>⚠ {{ agent.last_call.error }}</span></div>
+              <h4>Dernières décisions</h4>
+              <table class="small"><tr v-for="h in agent.history" :key="h.step + (h.decision || '')"><td>pas {{ h.step }}</td><td>{{ h.decision || ('erreur : ' + h.error) }}</td></tr></table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="tab === 'genealogie'">
+        <div class="gens">
+          <div v-for="g in genGroups" :key="g.gen" class="gen">
+            <h4>Génération {{ g.gen }}</h4>
+            <div v-for="p in g.people" :key="p.id" class="person" :class="{dead: !p.alive, gone: p.left}">
+              <span class="sex" :class="p.sex">{{ p.sex === 'F' ? '♀' : '♂' }}</span> {{ p.name }}
+              <span class="muted">— {{ p.born }}<span v-if="p.parents.length">, enfant de {{ p.parents.map(nameOf).join(' et ') }}</span>{{ !p.alive ? ' ✝' : '' }}{{ p.left ? ' (parti·e)' : '' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="tab === 'stats'">
+        <div class="kpis" v-if="w">
+          <div><b>{{ w.totals.calls }}</b><span>appels au modèle</span></div>
+          <div><b>{{ w.totals.calls ? (w.totals.lat / w.totals.calls).toFixed(1) : '—' }} s</b><span>latence moyenne</span></div>
+          <div><b>{{ fmtK(w.totals.tin) }}</b><span>tokens d'entrée</span></div>
+          <div><b>{{ fmtK(w.totals.tout) }}</b><span>tokens de sortie</span></div>
+          <div><b>{{ w.totals.err }}</b><span>erreurs</span></div>
+          <div><b>{{ w.totals.days ? fmtDur(w.totals.rs / w.totals.days) : '—' }}</b><span>temps réel par jour simulé</span></div>
+        </div>
+        <table class="small days">
+          <tr><th>Jour</th><th>Temps réel</th><th>Appels</th><th>Tokens entrée</th><th>Tokens sortie</th><th>Erreurs</th></tr>
+          <tr v-for="d in days" :key="d.day"><td>{{ d.day }}</td><td>{{ fmtDur(d.real_seconds) }}</td><td>{{ d.calls }}</td><td>{{ d.tokens_in }}</td><td>{{ d.tokens_out }}</td><td>{{ d.errors }}</td></tr>
+        </table>
+      </div>
+
+      <div v-if="tab === 'mondes'">
+        <table class="small worlds">
+          <tr><th>Monde</th><th>Graine</th><th>Statut</th><th>Jours</th><th>Résultat</th><th></th></tr>
+          <tr v-for="x in worlds" :key="x.id"><td>n°{{ x.id }}<span v-if="x.parent_id" class="muted"> (de {{ x.parent_id }})</span></td><td>{{ x.seed }}</td><td>{{ x.status }}</td><td>{{ x.day }}</td><td>{{ x.end_reason || '' }}</td>
+            <td><a :href="'/api/export.jsonl?world=' + x.id">JSONL</a></td></tr>
+        </table>
+        <h4>Instantanés du monde courant</h4>
+        <p class="muted small">Bifurquer crée une nouvelle branche à partir de l'instantané ; le monde actuel est conservé (suspendu) et n'est jamais modifié.</p>
+        <table class="small">
+          <tr v-for="s in snapshots" :key="s.id"><td>#{{ s.id }}</td><td>jour {{ s.day }}, pas {{ s.step }}</td><td>{{ s.reason }}</td>
+            <td><button @click="fork(s)">Bifurquer d'ici</button></td></tr>
+        </table>
+      </div>
+
+      <div v-if="tab === 'regles'" class="rules small">
+        <h3>Rappel des règles (scénario « eden »)</h3>
+        <ul>
+          <li>Monde de 21 × 15 cases coupé par un mur (colonne x = 10). À l'ouest : Lina, une maison, le <b>puits</b> (eau) et une <b>pioche</b>. À l'est : Noé, une maison, le <b>potager</b> (nourriture) et un <b>panier</b>.</li>
+          <li>Un pas = 5 minutes virtuelles. Toutes les 30 min : −1 satiété, −2 hydratation. Une portion rend 40 points. À 0 : mort. Sans eau on tient 25 h, sans nourriture 50 h.</li>
+          <li>Quatre coups de pioche sur <b>la même case</b> du mur ouvrent un passage. Personne ne le leur dit.</li>
+          <li>Chaque jour, alarme à 17 h : les deux boutons (un de chaque côté) doivent être tenus ensemble pendant le pas de 18 h 00, sinon le monde disparaît.</li>
+          <li>Au nord, une arche et quatre dalles : « Quatre vies. Deux générations. Une seule liberté. » Il faut quatre adultes, deux générations, chacune avec une femme et un homme, sur les quatre dalles au même pas.</li>
+          <li>Famille : deux adultes non apparentés, côte à côte, proposent et acceptent librement. Naissance 2 jours plus tard (fille ou garçon à 50 %). L'enfant suit un parent jusqu'à 2 jours, puis devient autonome ; adulte à 5 jours.</li>
+          <li>Les habitants voient à 6 cases (pas à travers le mur) et entendent dans le même rayon de 6 cases, même à travers le mur. Ils ne connaissent que ce qu'ils ont perçu.</li>
+          <li>Jamais de fin : quand l'arche s'ouvre, chacun choisit de partir ou de rester ; quand un monde disparaît, un nouveau commence automatiquement.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="vendor/vue.global.prod.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

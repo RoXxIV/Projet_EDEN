@@ -1,0 +1,120 @@
+/* Interface observateur EDEN (Vue 3, sans build). */
+const { createApp } = Vue;
+
+const STATE_LABELS = {
+  demarrage: 'Démarrage', en_cours: 'En cours', reflexion: 'Réflexion', pause: 'En pause',
+  attente_ollama: 'Ollama indisponible', telechargement: 'Téléchargement du modèle', fin: 'Monde terminé', erreur: 'Erreur', chronique: 'Chronique en cours',
+};
+const MINOR = new Set(['collecte', 'consommation', 'soin', 'impact', 'objet']);
+
+createApp({
+  data() {
+    return {
+      st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView') ?? 1000),
+      selected: null, agent: null,
+      events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
+      tab: 'chronique', tabs: [
+        { id: 'chronique', label: 'Chronique' }, { id: 'agent', label: 'Habitant' }, { id: 'genealogie', label: 'Généalogie' },
+        { id: 'stats', label: 'Statistiques' }, { id: 'mondes', label: 'Mondes et branches' },
+        { id: 'regles', label: 'Règles' },
+      ],
+      genealogy: [], days: [], worlds: [], snapshots: [], chronicles: [],
+    };
+  },
+  watch: {
+    autoView(v) { localStorage.setItem('eden.autoView', String(v)); },
+  },
+  computed: {
+    w() { return this.st.world; },
+    stateLabel() { const s = this.st.status; return s ? (STATE_LABELS[s.state] || s.state) : '…'; },
+    livingAgents() { return this.w ? this.w.agents.filter(a => a.alive && !a.left) : []; },
+    soonControl() { if (!this.w) return false; const [h] = this.w.time.split(':').map(Number); return h === 17; },
+    types() { return [...new Set(this.events.map(e => e.type))].sort(); },
+    filteredEvents() {
+      return this.events.filter(e => (!this.fAgent || e.agent === this.fAgent) && (!this.fType || e.type === this.fType)
+        && (!this.hideMinor || this.fType || !MINOR.has(e.type))).slice(-400);
+    },
+    genGroups() {
+      const g = {};
+      this.genealogy.forEach(p => { (g[p.generation] = g[p.generation] || []).push(p); });
+      return Object.keys(g).sort((a, b) => a - b).map(k => ({ gen: k, people: g[k] }));
+    },
+  },
+  methods: {
+    async api(path, opts) { const r = await fetch(path, opts); return r.ok ? r.json() : null; },
+    async poll() {
+      try {
+        const s = await this.api('/api/status');
+        if (s) {
+          this.st = s;
+          if (s.world && this.worldShown !== s.world.id) { this.worldShown = s.world.id; this.events = []; this.lastId = 0; }
+        }
+        await this.pollEvents();
+        if (this.selected && this.tab === 'agent') this.loadAgent();
+      } catch (e) { this.st = { ...this.st, status: { state: 'erreur', message: 'Interface déconnectée : EDEN.exe est-il lancé ?' } }; }
+    },
+    async pollEvents() {
+      if (!this.worldShown) return;
+      const evs = await this.api(`/api/events?world=${this.worldShown}&after=${this.lastId}&limit=500`);
+      if (evs && evs.length) {
+        const log = this.$refs.log;
+        const atBottom = log && log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+        this.events.push(...evs);
+        if (this.events.length > 3000) this.events = this.events.slice(-2000);
+        this.lastId = evs[evs.length - 1].id;
+        if (atBottom) this.$nextTick(() => { log.scrollTop = log.scrollHeight; });
+      }
+    },
+    async snap() {
+      const v = await this.api('/api/view' + (this.perspective ? '?agent=' + this.perspective : ''));
+      if (!v) return;
+      this.view = v;
+      EdenRender.draw(this.$refs.cv.getContext('2d'), v);
+    },
+    clickMap(ev) {
+      if (!this.view) return;
+      const r = this.$refs.cv.getBoundingClientRect();
+      const sx = this.$refs.cv.width / r.width;
+      const gx = Math.floor(((ev.clientX - r.left) * sx - EdenRender.M) / EdenRender.T);
+      const gy = Math.floor(((ev.clientY - r.top) * sx - EdenRender.M) / EdenRender.T);
+      const a = this.view.agents.find(a => a.pos[0] === gx && a.pos[1] === gy);
+      if (a) { this.select(a.id); this.perspective = this.perspective === a.id ? '' : a.id; this.snap(); }
+    },
+    select(id) { this.selected = id; this.tab = 'agent'; this.loadAgent(); },
+    async loadAgent() { if (this.selected) this.agent = await this.api('/api/agent?id=' + this.selected); },
+    async loadTab() {
+      if (this.tab === 'genealogie') this.genealogy = (await this.api('/api/genealogy')) || [];
+      if (this.tab === 'stats') this.days = (await this.api('/api/days')) || [];
+      if (this.tab === 'mondes') {
+        this.worlds = (await this.api('/api/worlds')) || [];
+        this.snapshots = ((await this.api('/api/snapshots')) || []).slice().reverse();
+      }
+      if (this.tab === 'chronique') this.chronicles = (await this.api('/api/chronicles')) || [];
+      if (this.tab === 'agent') this.loadAgent();
+    },
+    nameOf(id) { const p = this.genealogy.find(x => x.id === id); return p ? p.name : id; },
+    async ctl(cmd, extra) {
+      await this.api('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd, ...(extra || {}) }) });
+      setTimeout(this.poll, 300);
+    },
+    async fork(s) {
+      if (!confirm(`Créer une nouvelle branche depuis l'instantané #${s.id} (jour ${s.day}) ? Le monde actuel sera conservé, suspendu.`)) return;
+      await this.ctl('fork', { snapshot: s.id });
+      setTimeout(() => this.loadTab(), 800);
+    },
+    fmtK(n) { return n > 9999 ? (n / 1000).toFixed(1) + ' k' : n; },
+    fmtDur(s) { if (s == null) return '—'; if (s < 60) return s.toFixed(0) + ' s'; if (s < 3600) return (s / 60).toFixed(1) + ' min'; return (s / 3600).toFixed(1) + ' h'; },
+  },
+  mounted() {
+    this.poll();
+    setInterval(this.poll, 1000);
+    // Actualisation de la vue : boucle à délai fixe, sans requêtes qui se chevauchent.
+    const tick = async () => {
+      if (this.autoView && !document.hidden) { try { await this.snap(); } catch (e) { /* serveur momentanément indisponible */ } }
+      setTimeout(tick, this.autoView || 500);
+    };
+    setTimeout(tick, 1500);
+    setInterval(() => { if (this.tab !== 'agent' && this.tab !== 'regles') this.loadTab(); }, 8000);
+    setTimeout(() => this.snap(), 1200);
+  },
+}).mount('#app');

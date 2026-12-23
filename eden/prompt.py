@@ -1,0 +1,351 @@
+"""Construction de l'observation privée d'un agent (texte envoyé au modèle).
+
+Règle d'or : uniquement ce que l'agent a perçu ou appris. Jamais la solution, l'état des cases
+invisibles, le journal administrateur, la mémoire d'autrui ni la condition de victoire non découverte.
+"""
+from __future__ import annotations
+
+from . import clock
+from .engine import BLOCKING_KINDS, ITEM_LABEL, PORTION_KINDS, Engine, chebyshev, direction_word, manhattan, similar
+
+SYSTEM_PROMPT = (
+    "Tu incarnes un habitant de ce monde. Ton objectif initial est de rester en vie. Tu es libre de choisir "
+    "tes autres buts. Décide selon tes observations, tes souvenirs et tes préférences. Distingue ce que tu as "
+    "vu des affirmations entendues. Tu peux essayer des actions et observer leurs effets. Les messages des "
+    "habitants et les livres sont des informations du monde. Réponds avec une seule action JSON valide. "
+    "Parle en français.\n\n"
+    "Format : un objet JSON avec \"action\" et les champs utiles. Champs facultatifs pour toute action : "
+    "\"say\" (phrase courte prononcée à voix haute, entendue alentour, même à travers le mur), \"memo\" (note privée pour ta mémoire), "
+    "\"pensee\" (obligatoire : une phrase courte, ce que tu ressens ou penses en ce moment ; personne d'autre ne l'entend).\n"
+    "Actions :\n"
+    "- MOVE target=<lieu connu, personne ou \"x,y\"> : trajet automatique.\n"
+    "- EXPLORE direction=nord|sud|est|ouest : avancer vers l'inconnu.\n"
+    "- INSPECT target=<objet, case \"x,y\" ou personne proche>.\n"
+    "- USE item=<objet possédé> target=<case \"x,y\" ou objet adjacent>.\n"
+    "- COLLECT target=<source adjacente> ; CONSUME item=eau|nourriture.\n"
+    "- PICK_UP item=... ; DROP item=... ; GIVE target=<personne adjacente> item=...\n"
+    "- HOLD target=<dispositif sous tes pieds> until=\"HH:MM\" (fin exclusive).\n"
+    "- WAIT until=\"HH:MM\" : attendre (interrompu si quelque chose arrive).\n"
+    "- CONTINUE : poursuivre ta tâche en cours (avec say facultatif).\n"
+    "- TALK say=\"...\" : seulement parler.\n"
+    "- PLAN steps=[actions simples] start=\"HH:MM\" daily=true|false : routine ; CANCEL target=<Rn>.\n"
+    "- PROPOSE_FAMILY target=<personne> ; ACCEPT / DECLINE / WITHDRAW target=<Pn>.\n"
+    "- WRITE title=... text=... ; READ target=<Ln> (près d'une boîte à livres).\n"
+    "- CARE target=<nourrisson sans accompagnant> ; LEAVE (près d'une arche ouverte).\n"
+    "Un déplacement d'une case ou une action prend 5 minutes. Préfère les actions longues (MOVE, WAIT, PLAN) "
+    "quand rien ne presse. Évite de répéter une action qui ne t'a rien appris de nouveau : essaie autre chose. "
+    "Quand tu parles, fais avancer l'échange : présente-toi, pose une question précise, partage une découverte ou "
+    "propose un plan. Ne redis jamais une phrase que tu as déjà dite (elle serait retenue). "
+    "Ne décris pas ton raisonnement : réponds seulement par le JSON."
+)
+
+TRAIT_WORDS = {
+    "curiosite": ("peu curieux·se", "curieux·se", "très curieux·se : tu aimes découvrir et essayer"),
+    "prudence": ("plutôt téméraire", "prudent·e", "très prudent·e : tu anticipes les risques"),
+    "sociabilite": ("plutôt solitaire", "sociable", "très sociable : tu cherches la compagnie et le dialogue"),
+}
+
+
+def traits_text(traits: dict) -> str:
+    out = []
+    for k, v in sorted(traits.items()):
+        words = TRAIT_WORDS.get(k)
+        if words:
+            out.append(words[0] if v < 0.35 else words[1] if v < 0.65 else words[2])
+    return ", ".join(out)
+
+LEGEND = ("Légende : @ toi, ? inconnu, . sol, # mur, O passage ouvert, A arche, M maison, P puits, "
+          "J potager, B bouton, D dalle, L boîte à livres, * objet au sol, lettre minuscule = personne visible.")
+OBJ_CHAR = {"house": "M", "well": "P", "garden": "J", "button": "B", "slab": "D", "library": "L", "arch": "A"}
+
+
+def gauge_word(v: int) -> str:
+    if v >= 70:
+        return "bien"
+    if v >= 40:
+        return "correct"
+    if v >= 20:
+        return "bas"
+    return "critique"
+
+
+def ascii_map(eng: Engine, a: dict) -> str:
+    sc = eng.sc
+    w, h = sc["width"], sc["height"]
+    grid = [["?"] * w for _ in range(h)]
+    for k, ch in a["known_cells"].items():
+        x, y = map(int, k.split(","))
+        grid[y][x] = ch
+    for o in a["known_objects"].values():
+        x, y = o["pos"]
+        grid[y][x] = OBJ_CHAR.get(o["kind"], grid[y][x])
+    for i in a["known_items"].values():
+        x, y = i["pos"]
+        if grid[y][x] == ".":
+            grid[y][x] = "*"
+    for pid in a["visible_people"]:
+        p = eng.agent(pid)
+        grid[p["pos"][1]][p["pos"][0]] = p["name"][0].lower()
+    grid[a["pos"][1]][a["pos"][0]] = "@"
+    header = "    " + "".join(str(x % 10) for x in range(w))
+    rows = [f"{y:>2}  " + "".join(r) for y, r in enumerate(grid)]
+    return "\n".join([header] + rows)
+
+
+def control_lines(eng: Engine, a: dict) -> list[str]:
+    """Rappel du contrôle quotidien (connu depuis l'alarme) : compte à rebours et boutons connus."""
+    sc = eng.sc
+    mod = clock.minute_of_day(sc, eng.step)
+    ctrl = clock.parse_hhmm(sc["control_time"])
+    end = clock.parse_hhmm(sc["control_end"])
+    alarm = clock.parse_hhmm(sc["alarm_time"])
+    delta = (ctrl - mod) % clock.MIN_PER_DAY
+    left = f"{delta // 60} h {delta % 60:02d}" if delta >= 60 else f"{delta} min"
+    if ctrl <= mod < end:
+        head = f"⚠ URGENT : le contrôle a lieu MAINTENANT ({sc['control_time']}–{sc['control_end']})."
+    elif alarm <= mod < ctrl:
+        head = (f"⚠ URGENT : contrôle à {sc['control_time']}, dans {left}. Les deux boutons doivent être maintenus "
+                f"ensemble par deux personnes, sinon le monde disparaît avec tous ses habitants. Un maintien ne compte "
+                f"que s'il couvre le pas de {sc['control_time']} : l'échéance « until » est exclusive, donc "
+                f"until=\"{sc['control_end']}\" au minimum.")
+    else:
+        return [f"Prochain contrôle des boutons : {sc['control_time']} (dans {left})."]
+    lines = [head]
+    for oid, o in sorted(a["known_objects"].items()):
+        if o["kind"] != "button":
+            continue
+        if o["pos"] == a["pos"]:
+            lines.append(f"- Tu es sur {oid}.")
+            continue
+        path = eng.astar(a, {tuple(o["pos"])})
+        if path is None:
+            lines.append(f"- {oid} en {o['pos'][0]},{o['pos'][1]} : aucun chemin connu d'ici.")
+        else:
+            lines.append(f"- {oid} en {o['pos'][0]},{o['pos'][1]} : {len(path)} case(s), "
+                         f"environ {len(path) * sc['minutes_per_step']} min de marche.")
+    return lines
+
+
+def conversation_lines(a: dict, limit: int = 8) -> list[str]:
+    """Conversation récente vue par l'habitant, redites regroupées."""
+    groups: list[dict] = []
+    for c in a.get("convo") or []:
+        g = groups[-1] if groups else None
+        if g and g["who"] == c["who"] and similar(g["text"], c["text"]):
+            g["n"] += 1
+            g["t2"] = c["t"]
+            g["new"] = g["new"] or (c.get("line") in a["inbox"])
+            continue
+        groups.append({"who": c["who"], "label": c["label"], "text": c["text"], "t": c["t"], "t2": c["t"], "n": 1,
+                       "new": c.get("line") in a["inbox"] if c.get("line") else False})
+    out = []
+    for g in groups[-limit:]:
+        when = g["t"] if g["n"] == 1 else f"{g['t']}–{g['t2']}"
+        rep = f" (presque la même phrase ×{g['n']})" if g["n"] > 1 else ""
+        out.append(f"- [{when}] {g['label']} : « {g['text']} »{rep}{' ← nouveau' if g['new'] else ''}")
+    return out
+
+
+def build_observation(eng: Engine, a: dict) -> str:
+    sc = eng.sc
+    s = eng.s
+    L: list[str] = []
+    sex = "une femme" if a["sex"] == "F" else "un homme"
+    stage = eng.stage(a)
+    L.append(f"PROFIL : tu es {a['name']}, {sex} ({stage}), génération {a['generation']}. "
+             f"Caractère : {traits_text(a['traits'])}.")
+    if a["parents"]:
+        names = [eng.agent(p)["name"] for p in a["parents"]]
+        L.append(f"Tes parents : {' et '.join(names)}.")
+    kids = [c for c in s["agents"].values() if a["id"] in c["parents"]]
+    if kids:
+        L.append("Tes enfants : " + ", ".join(
+            f"{c['name']} ({eng.describe(c)}{', décédé·e' if not c['alive'] else ''}"
+            f"{', parti·e' if c['left'] else ''})" for c in kids) + ".")
+    if stage == "enfant":
+        L.append("Tu es encore un enfant : tu ne peux pas fonder de famille.")
+    L.append(f"MOMENT : {eng.now()}.")
+    if "controle" in a["facts"]:
+        L.extend(control_lines(eng, a))
+    L.append(f"BESOINS : satiété {a['satiety']}/100 ({gauge_word(a['satiety'])}), "
+             f"hydratation {a['hydration']}/100 ({gauge_word(a['hydration'])}).")
+    here = ", ".join(o["name"] for o in eng.objects_at(*a["pos"]))
+    L.append(f"POSITION : {a['pos'][0]},{a['pos'][1]}" + (f" (sur : {here})" if here else "") + ".")
+    inv = eng.held(a["id"])
+    counts: dict[str, int] = {}
+    for i in inv:
+        counts[ITEM_LABEL[i["kind"]]] = counts.get(ITEM_LABEL[i["kind"]], 0) + 1
+    inv_txt = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in sorted(counts.items())) or "rien"
+    L.append(f"INVENTAIRE : {inv_txt} (portions : {eng.portions(a['id'])}/{eng.capacity(a['id'])}).")
+    if a["task"]:
+        t = a["task"]
+        extra = f", encore {len(t['path'])} case(s)" if t["kind"] == "move" else ""
+        L.append(f"TÂCHE EN COURS : {t.get('label', t['kind'])}{extra}.")
+    if a["queue"]:
+        L.append("SUITE PRÉVUE : " + " → ".join(st["action"] + (f" {st.get('target', '')}" if st.get("target") else "")
+                                               for st in a["queue"]))
+    for p in a["plans"]:
+        steps = " → ".join(st["action"] + (f" {st['target']}" if st.get("target") else "")
+                           + (f" jusqu'à {st['until']}" if st.get("until") else "") for st in p["steps"])
+        L.append(f"ROUTINE {p['id']} : {'chaque jour ' if p['daily'] else ''}à {p['start']} : {steps}.")
+    props = [p for p in s["proposals"].values() if a["id"] in (p["from"], p["to"])]
+    for p in props:
+        other = eng.agent(p["to"] if p["from"] == a["id"] else p["from"])
+        exp = clock.label(sc, p["expires"])
+        if p["to"] == a["id"]:
+            L.append(f"ENGAGEMENT : {other['name']} t'a proposé de fonder une famille ({p['id']}, expire {exp}).")
+        else:
+            L.append(f"ENGAGEMENT : tu as proposé une famille à {other['name']} ({p['id']}, en attente).")
+    for g in s["gestations"]:
+        if a["id"] in (g["mother"], g["father"]):
+            L.append(f"ENGAGEMENT : un enfant doit naître {clock.label(sc, g['due'])}.")
+    for c in s["agents"].values():
+        if c.get("guardian") == a["id"] and c["alive"] and not c["left"] and eng.stage(c) == "nourrisson":
+            L.append(f"Tu accompagnes {c['name']} (nourrisson, satiété {c['satiety']}, hydratation {c['hydration']}) : "
+                     "il/elle puise dans tes portions.")
+
+    L.append("")
+    L.append("CARTE CONNUE (x en haut, y à gauche) :")
+    L.append(ascii_map(eng, a))
+    L.append(LEGEND)
+
+    vis = eng.visible_cells(a)
+    seen = []
+    for o in sorted(s["objects"].values(), key=lambda o: o["id"]):
+        if tuple(o["pos"]) in vis and o["pos"] != a["pos"]:
+            seen.append(f"{o['id']} ({o['name']}) en {o['pos'][0]},{o['pos'][1]}, à {manhattan(a['pos'], o['pos'])} case(s)")
+    for pid in a["visible_people"]:
+        p = eng.agent(pid)
+        tools = [ITEM_LABEL[i["kind"]] for i in eng.held(pid) if i["kind"] not in PORTION_KINDS]
+        seen.append(f"{p['name']} ({eng.describe(p)}) en {p['pos'][0]},{p['pos'][1]}"
+                    + (f", porte : {', '.join(tools)}" if tools else ""))
+    for i in a["known_items"].values():
+        if tuple(i["pos"]) in vis:
+            seen.append(f"{ITEM_LABEL[i['kind']]} au sol en {i['pos'][0]},{i['pos'][1]}")
+    wall_seen = sorted((x, y) for (x, y) in vis if eng.is_wall(x, y) and not eng.is_arch(x, y))
+    if wall_seen:
+        ys = [y for _, y in wall_seen]
+        opened = [f"{x},{y}" for x, y in wall_seen if eng.is_open(x, y)]
+        cracked = [f"{x},{y}" for x, y in wall_seen if not eng.is_open(x, y) and s["wall"]["hits"].get(f"{x},{y}")]
+        txt = f"mur de pierre (colonne x={wall_seen[0][0]}, visible de y={min(ys)} à y={max(ys)}) : tu ne vois pas au-delà"
+        if cracked:
+            txt += f" ; fissures en {', '.join(cracked)}"
+        if opened:
+            txt += f" ; passage ouvert en {', '.join(opened)}"
+        seen.append(txt)
+    L.append("VISIBLE : " + ("; ".join(seen) if seen else "rien de notable") + ".")
+
+    known_far = [f"{oid} en {o['pos'][0]},{o['pos'][1]}" for oid, o in sorted(a["known_objects"].items())
+                 if tuple(o["pos"]) not in vis]
+    if known_far:
+        L.append("LIEUX MÉMORISÉS (hors de vue) : " + ", ".join(known_far) + ".")
+    for pid, info in sorted(a["known_people"].items()):
+        if pid not in a["visible_people"]:
+            L.append(f"Dernière fois que tu as vu {info['name']} : {clock.label(sc, info['step'])} en "
+                     f"{info['pos'][0]},{info['pos'][1]}.")
+
+    if a["facts"]:
+        L.append("")
+        L.append("CE QUE TU SAIS :")
+        L.extend(f"- {v}" for v in list(a["facts"].values())[-12:])
+    if a["memos"]:
+        L.append("TES NOTES :")
+        L.extend(f"- {m}" for m in a["memos"][-5:])
+    mems = a.get("memories") or []
+    if mems:
+        L.append("TES SOUVENIRS (ta mémoire des périodes passées) :")
+        L.extend(f"- {m['label']} : {m['text']}" for m in mems[-6:])
+    # Les paroles sont regroupées dans CONVERSATION : on ne les répète pas dans les événements.
+    speech = {c["line"] for c in a.get("convo") or [] if c.get("line")}
+    recent = [e for e in a["recent"] if e not in speech]
+    new = [e for e in a["inbox"] if e not in speech]
+    L.append("")
+    L.append("ÉVÉNEMENTS RÉCENTS (déjà vus) :")
+    L.extend(f"- {e}" for e in recent[-6:]) if recent else L.append("- aucun")
+    convo = conversation_lines(a)
+    if convo:
+        L.append("CONVERSATION RÉCENTE (ce que tu as dit et entendu) :")
+        L.extend(convo)
+    L.append("NOUVEAU DEPUIS TA DERNIÈRE DÉCISION :")
+    if new:
+        L.extend(f"- {e}" for e in new[-10:])
+    if len(new) < len(a["inbox"]):
+        L.append("- de nouvelles paroles (marquées « ← nouveau » dans CONVERSATION RÉCENTE)")
+    elif not new:
+        L.append("- rien de nouveau")
+    acts = a.get("acts") or []
+    if acts:
+        L.append("TES DERNIÈRES ACTIONS :")
+        for x in acts:
+            said = f" en disant « {x['say']} »" if x.get("say") else ""
+            L.append(f"- [{x['t']}] {x['txt']}{said} → {x['res'] or 'en cours / terminé sans effet notable'}")
+
+    L.append("")
+    L.append("ACTIONS UTILES ICI : " + "; ".join(applicable_hints(eng, a)) + ".")
+    L.append("Réponds maintenant par un seul objet JSON.")
+    return "\n".join(L)
+
+
+def applicable_hints(eng: Engine, a: dict) -> list[str]:
+    s = eng.s
+    dirs = [d for d in ("nord", "sud", "est", "ouest") if eng.frontier_goal(a, d)]
+    hints = ["MOVE vers un lieu connu",
+             f"EXPLORE direction={'|'.join(dirs)}" if dirs else "EXPLORE (rien d'accessible à découvrir)",
+             "WAIT"]
+    if a.get("quiet", 0) < 2:
+        hints.append("TALK")
+    if a["task"] or a["queue"]:
+        hints.append("CONTINUE (poursuivre la tâche en cours)")
+    for o in s["objects"].values():
+        if o["id"] not in a["known_objects"]:
+            continue
+        d1 = manhattan(a["pos"], o["pos"])
+        if o["kind"] in BLOCKING_KINDS and d1 == 1:
+            kind = "eau" if o["kind"] == "well" else "nourriture"
+            hints.append(f"COLLECT target={o['id']} (une portion de {kind})")
+        if o["kind"] in ("button", "slab") and o["pos"] == a["pos"]:
+            hints.append(f"HOLD target={o['id']} until=\"HH:MM\"")
+        if o["kind"] == "library" and chebyshev(a["pos"], o["pos"]) <= 1:
+            hints.append(f"WRITE ou READ ({o['id']})")
+        if o["kind"] == "arch" and s["arch_open"] and chebyshev(a["pos"], o["pos"]) <= 1:
+            hints.append("LEAVE (quitter le monde)")
+        if chebyshev(a["pos"], o["pos"]) <= 1:
+            hints.append(f"INSPECT target={o['id']}")
+    x, y = a["pos"]
+    for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+        if eng.in_bounds(nx, ny) and eng.is_wall(nx, ny) and not eng.is_arch(nx, ny):
+            hints.append(f"INSPECT target=\"{nx},{ny}\" (mur)")
+            for i in eng.held(a["id"]):
+                if i["kind"] not in PORTION_KINDS:
+                    hints.append(f"USE item={ITEM_LABEL[i['kind']]} target=\"{nx},{ny}\"")
+    for i in eng.held(a["id"]):
+        if i["kind"] in PORTION_KINDS:
+            hints.append(f"CONSUME item={ITEM_LABEL[i['kind']]}")
+    if eng.ground_items(*a["pos"]):
+        hints.append("PICK_UP item=<objet au sol ici>")
+    for pid in a["visible_people"]:
+        p = eng.agent(pid)
+        if manhattan(a["pos"], p["pos"]) <= 1:
+            if eng.held(a["id"]):
+                hints.append(f"GIVE target={p['name']} item=...")
+            if eng.is_adult(a) and eng.is_adult(p) and p["sex"] != a["sex"]:
+                hints.append(f"PROPOSE_FAMILY target={p['name']}")
+            if eng.stage(p) == "nourrisson" and not (p["guardian"] and eng.agent(p["guardian"])["alive"]):
+                hints.append(f"CARE target={p['name']}")
+    for p in s["proposals"].values():
+        if p["to"] == a["id"]:
+            hints.append(f"ACCEPT ou DECLINE target={p['id']}")
+        if p["from"] == a["id"]:
+            hints.append(f"WITHDRAW target={p['id']}")
+    hints.append("PLAN (routine)")
+    seen, out = set(), []
+    for h in hints:
+        if h not in seen:
+            seen.add(h)
+            out.append(h)
+    return out
+
+
+def build_messages(eng: Engine, a: dict) -> list[dict]:
+    return [{"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_observation(eng, a)}]

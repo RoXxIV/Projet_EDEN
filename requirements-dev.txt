@@ -1,0 +1,4 @@
+# Le moteur et le serveur n'utilisent que la bibliothèque standard de Python 3.11+.
+# Outils de développement uniquement :
+pytest>=8
+pyinstaller>=6
