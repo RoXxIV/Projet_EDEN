@@ -53,7 +53,13 @@ SYSTEM_PROMPT_PLATES = (SYSTEM_PROMPT
 
 
 def system_prompt(sc: dict) -> str:
-    return SYSTEM_PROMPT_PLATES if sc.get("arch_mode") == "plates" else SYSTEM_PROMPT
+    if sc.get("arch_mode") != "plates":
+        return SYSTEM_PROMPT  # scénario de référence V4 : inchangé
+    # Bon sens physique : la voix a une portée (sans leur dire qui est où).
+    return SYSTEM_PROMPT_PLATES.replace(
+        "Ne décris pas ton raisonnement",
+        f"Ta voix porte à environ {sc['hearing_radius']} cases autour de toi ; au-delà, personne ne l'entend. "
+        "Si personne ne répond, l'autre est peut-être simplement trop loin. Ne décris pas ton raisonnement")
 
 
 def versions(sc: dict) -> dict:
