@@ -1704,11 +1704,21 @@ class Engine:
         box = self._box_near(a)
         books = sorted((b for b in self.s["books"].values() if b["box"] == box["id"]), key=lambda b: b["step"])
         t = (d.get("target") or "").strip()
-        for b in books:
-            if t.upper() == b["id"] or norm(t) == norm(b["title"]):
-                self.fact(a, f"livre_{b['id']}", f"Texte lu « {b['title']} » (de {b['author']}, {b['date']}) : {b['text'][:300]}")
-                self.ev("livre", f"{a['name']} lit « {b['title']} ».", a["id"], book=b["id"])
-                return f"Texte {b['id']} « {b['title']} », par {b['author']} ({b['date']}, v{b['version']}) : {b['text']}"
+        pick = next((b for b in books if t.upper() == b["id"] or norm(t) == norm(b["title"])), None)
+        if pick is None and books and (not t or norm(t) in (norm(box["id"]), norm(box["name"]), "livre", "texte")
+                                       or len(books) == 1):
+            # Lire « à la boîte » : on prend le plus ancien texte pas encore lu (sinon le premier).
+            unread = [b for b in books if f"livre_{b['id']}" not in a["facts"]]
+            pick = (unread or books)[0]
+        if pick:
+            b = pick
+            self.fact(a, f"livre_{b['id']}", f"Texte lu « {b['title']} » (de {b['author']}, {b['date']}) : {b['text'][:300]}")
+            self.ev("livre", f"{a['name']} lit « {b['title']} ».", a["id"], book=b["id"])
+            others = [o for o in books if o["id"] != b["id"]]
+            more = (" Autres textes dans la boîte : " + "; ".join(f"{o['id']} « {o['title']} »" for o in others[-6:])
+                    + ".") if others else ""
+            return (f"Texte {b['id']} « {b['title']} », par {b['author']} ({b['date']}, v{b['version']}) : "
+                    f"{b['text']}{more}")
         if not books:
             return f"{box['name'].capitalize()} est vide."
         listing = "; ".join(f"{b['id']} « {b['title']} » par {b['author']}" for b in books[-8:])

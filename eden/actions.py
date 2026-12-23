@@ -102,9 +102,11 @@ def _action_schema(action: str) -> dict:
     props: dict = {"action": {"type": "string", "enum": [action]}}
     for k in req:
         props[k] = _FIELD_SCHEMA[k]
+    if action == "READ":
+        props["target"] = _FIELD_SCHEMA["target"]
     props["pensee"] = {"type": "string"}
     for k in _OPTIONAL_BY_ACTION.get(action, []):
-        props[k] = _FIELD_SCHEMA[k]
+        props.setdefault(k, _FIELD_SCHEMA[k])
     if "say" not in props:
         props["say"] = {"type": "string"}
     props["memo"] = {"type": "string"}

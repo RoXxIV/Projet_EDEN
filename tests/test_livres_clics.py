@@ -82,3 +82,19 @@ def test_la_fiche_reste_courte():
         a.setdefault("memories", []).append({"label": f"période {i}", "text": "SOUVX " + "y" * 350})
     obs = build_observation(eng, a)
     assert obs.count("NOTEX") == 3 and obs.count("SOUVX") == 3
+
+
+def test_lire_a_la_boite_sans_identifiant_lit_le_livre():
+    eng = _eng()
+    lina = eng.agent("A")
+    lina["pos"] = [6, 5]
+    for target in ("", "boite_a_livres_ouest"):
+        txt = eng._do_read(lina, {"target": target})
+        assert "Ce qui pèse sur la dalle" in txt
+
+
+def test_la_grammaire_de_read_demande_la_cible_avant_la_pensee():
+    from eden.actions import OLLAMA_SCHEMA
+    v = next(v for v in OLLAMA_SCHEMA["anyOf"] if v["properties"]["action"]["enum"] == ["READ"])
+    keys = list(v["properties"])
+    assert keys.index("target") < keys.index("pensee")
