@@ -1162,7 +1162,7 @@ class Engine:
             nx, ny = t["path"][0]
             if not self.passable(nx, ny):
                 a["known_cells"][key(nx, ny)] = self.terrain(nx, ny)
-                self.tell(a, f"Obstacle en {nx},{ny} : impossible de passer.", wake=True)
+                self.tell(a, f"Obstacle en {self.cell_name(nx, ny)} : impossible de passer.", wake=True)
                 new = self.astar(a, {tuple(g) for g in t["goals"]})
                 if new:
                     t["path"] = [list(c) for c in new]
@@ -1180,7 +1180,7 @@ class Engine:
             t["path"].pop(0)
             if not t["path"]:
                 where = ", ".join(o["name"] for o in self.objects_at(nx, ny))
-                self._done(a, f"Arrivé·e en {nx},{ny}" + (f" ({where})." if where else "."))
+                self._done(a, f"Arrivé·e en {self.cell_name(nx, ny)}" + (f" ({where})." if where else "."))
         elif kind == "hold":
             dev = self.s["objects"][t["device"]]
             if a["pos"] != dev["pos"] or a["id"] in self._moved:

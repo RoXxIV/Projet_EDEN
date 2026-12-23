@@ -406,11 +406,11 @@ def applicable_hints(eng: Engine, a: dict) -> list[str]:
     guided = eng.rule("hints") != "neutral"
     for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
         if eng.in_bounds(nx, ny) and eng.is_wall(nx, ny) and not eng.is_arch(nx, ny):
-            hints.append(f"INSPECT target=\"{nx},{ny}\" (mur)")
+            hints.append(f"INSPECT target=\"{eng.cell_name(nx, ny)}\" (mur)")
             if guided:
                 for i in eng.held(a["id"]):
                     if i["kind"] not in PORTION_KINDS:
-                        hints.append(f"USE item={ITEM_LABEL[i['kind']]} target=\"{nx},{ny}\"")
+                        hints.append(f"USE item={ITEM_LABEL[i['kind']]} target=\"{eng.cell_name(nx, ny)}\"")
     tools = [i for i in eng.held(a["id"]) if i["kind"] not in PORTION_KINDS + ("stone",)]
     if tools and not guided:
         # Mode neutre : le verbe reste disponible, sans association pré-remplie entre outil et cible.

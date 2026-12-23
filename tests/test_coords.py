@@ -43,3 +43,21 @@ def test_viser_la_case_du_puits_par_ses_coordonnees_dit_qu_on_est_assez_pres():
     eng.update_knowledge(lina)
     msg = eng._start_move(lina, {"action": "MOVE", "target": "E6"})
     assert "juste à côté de puits (E6)" in msg and "assez près pour agir dessus" in msg
+
+
+def test_aucune_coordonnee_x_y_dans_le_prompt_apres_un_trajet():
+    import re
+    st = _world("pierres")
+    eng = Engine(st)
+    noe = st["agents"]["B"]
+    for n in range(12):
+        eng.begin_step()
+        decs = {a["id"]: {"decision": {"action": "WAIT", "until": "+5"}} for a in eng.residents()}
+        if n == 0:
+            decs["B"] = {"decision": {"action": "MOVE", "target": "boite_est"}}
+        else:
+            decs["B"] = {"decision": {"action": "CONTINUE"}}
+        eng.apply_step(decs)
+    user = build_messages(eng, noe)[-1]["content"]
+    assert "Arrivé·e en O5" in user
+    assert not re.search(r"\b\d{1,2},\d{1,2}\b", user)
