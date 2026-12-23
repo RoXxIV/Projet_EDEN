@@ -255,7 +255,7 @@
           <li>Personne ne leur explique le lien entre plaques, pierres, puits, potager et arche : ils ne voient que les effets (« la plaque remonte », « un couvercle se referme », « la grille se lève »).</li>
           <li>Autre voie : quatre coups de pioche sur <b>la même case</b> du mur ouvrent un passage.</li>
           <li>Famille : deux adultes non apparentés, côte à côte, proposent et acceptent librement. Naissance 2 jours plus tard ; adulte à 5 jours.</li>
-          <li>Vue et ouïe : 6 cases ; le son traverse le mur, pas la vue (sauf par l'arche ouverte).</li>
+          <li>Vue : {{ view ? view.vision_radius : 6 }} cases ; ouïe : {{ view ? view.hearing_radius : 12 }} cases. Le son traverse le mur, pas la vue (sauf par l'arche ouverte).</li>
         </ul>
       </div>
       <div v-if="tab === 'regles' && !(w && w.modele === 'pierres')" class="rules small">

@@ -81,6 +81,7 @@ PIERRES_OVERRIDE: dict = {
     "daily_control": False,
     "arch_mode": "plates",
     "hints": "neutral",
+    "hearing_radius": 12,
     "persistent_world": True,
     "objects": [
         {"id": "maison_ouest", "kind": "house", "name": "maison ouest", "pos": [3, 7]},
