@@ -15,7 +15,7 @@ def _eng(name):
 def test_recopier_une_phrase_entendue_est_signale_mais_prononce():
     eng = _eng("pierres")
     lina = eng.agent("A")
-    eng.convo_add(lina, "B", "voix 1, inconnue (vers le est)", NOE)
+    eng.convo_add(lina, "B", "voix 1, inconnue (vers l'est)", NOE)
     assert eng._check_repeat(lina, LINA) == LINA
     assert any("reprenait presque mot pour mot ce que voix 1" in m for m in lina["inbox"])
     assert eng._check_repeat(lina, "Je suis près du puits, à l'ouest. Que vois-tu de ton côté ?")
@@ -37,3 +37,12 @@ def test_une_phrase_trop_longue_est_coupee_proprement():
     assert shorten(long, 200).endswith("plaques 1 et 3 ?")
     cut = shorten("mot " * 80, 200)
     assert len(cut) <= 200 and cut.endswith("mot…")
+
+
+def test_le_nom_qu_une_voix_se_donne():
+    from eden.engine import claimed_name, towards
+    assert claimed_name("Bonjour Noé, je suis Lina. Tu es là ?") == "Lina"
+    assert claimed_name("Je m'appelle Noé, je vis ici.") == "Noé"
+    assert claimed_name("Je suis à D8, près du puits.") is None
+    assert claimed_name("Je suis content de t'entendre.") is None
+    assert towards("ouest") == "vers l'ouest" and towards("nord-est") == "vers le nord-est"

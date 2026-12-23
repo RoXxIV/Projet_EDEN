@@ -458,7 +458,7 @@ def test_un_habitant_voit_ce_qu_il_a_dit_et_la_conversation(eng):
     assert "en disant « Bonjour, je suis Lina, qui es-tu ? »" in obs_a
     assert "CONVERSATION RÉCENTE" in obs_a
     assert "Toi : « Bonjour, je suis Lina" in obs_a
-    assert "voix 1, inconnue (vers le est) : « Je m'appelle Noé" in obs_a
+    assert "voix 1 (se présente comme Noé), inconnue (vers l'est) : « Je m'appelle Noé" in obs_a
     # la parole n'est pas recopiée une seconde fois dans les événements
     assert obs_a.count("Je m'appelle Noé") == 1
 

@@ -132,6 +132,33 @@ def direction_word(src, dst) -> str:
     return "-".join(parts) if parts else "tout près"
 
 
+def towards(d_word: str) -> str:
+    """« vers le nord », « vers l'ouest », « tout près »."""
+    if d_word == "tout près":
+        return d_word
+    return f"vers l'{d_word}" if d_word[0] in "aeiouéèê" else f"vers le {d_word}"
+
+
+def from_dir(d_word: str) -> str:
+    """« depuis le nord », « depuis l'est », « tout près »."""
+    if d_word == "tout près":
+        return d_word
+    return f"depuis l'{d_word}" if d_word[0] in "aeiouéèê" else f"depuis le {d_word}"
+
+
+_INTRO = re.compile(r"(?:je m'appelle|je m’appelle|je suis|moi,? c'est|mon nom est|ici)\s+([A-ZÀ-Ý][a-zà-ÿ]+(?:-[A-ZÀ-Ý][a-zà-ÿ]+)?)\b",
+                    re.IGNORECASE)
+
+
+def claimed_name(text: str) -> str | None:
+    """Le prénom qu'une voix se donne (« je suis Lina », « je m'appelle Noé »), sinon None."""
+    for m in _INTRO.finditer(text or ""):
+        name = m.group(1)
+        if name[0].isupper() and name.lower() not in ("là", "ici", "seul", "seule", "content", "contente", "nouveau", "nouvelle"):
+            return name
+    return None
+
+
 def bresenham(x0, y0, x1, y1):
     pts = []
     dx, dy = abs(x1 - x0), -abs(y1 - y0)
@@ -942,7 +969,7 @@ class Engine:
                 return f"aucun endroit accessible à explorer vers {SIDES.get(d['direction'], 'le ' + d['direction'])}"
             cell, path = res
             a["task"] = {"kind": "move", "path": [list(c) for c in path], "goals": [list(cell)],
-                         "label": f"explore vers le {d['direction']}"}
+                         "label": f"explore {towards(d['direction'])}"}
             return None
         target = d["target"]
         goals, label, blocked_cell, solid = None, target, None, False
@@ -1087,15 +1114,21 @@ class Engine:
                     woke[aid] = self.step
                 d_word = direction_word(start_pos[b["id"]], start_pos[aid])
                 if aid in b["known_people"]:
-                    where = "tout près" if aid in b["visible_people"] else f"depuis le {d_word}, sans être visible"
+                    where = "tout près" if aid in b["visible_people"] else f"{from_dir(d_word)}, sans être visible"
                     line = f"{spk['name']} dit ({where}) : « {text} »"
-                    label = spk["name"] if aid in b["visible_people"] else f"{spk['name']} (depuis le {d_word})"
+                    label = spk["name"] if aid in b["visible_people"] else f"{spk['name']} ({from_dir(d_word)})"
                 else:
                     # Jamais le vrai nom d'une voix jamais vue : un alias stable propre à l'auditeur.
                     voices = b.setdefault("voices", {})
                     alias = voices.setdefault(aid, f"voix {len(voices) + 1}")
-                    line = f"Une voix inconnue ({alias}), quelque part vers le {d_word}, dit : « {text} »"
-                    label = f"{alias}, inconnue (vers le {d_word})"
+                    # Le nom qu'elle se donne est rapporté comme une affirmation, pas comme un fait.
+                    claims = b.setdefault("voice_claims", {})
+                    if claimed_name(text):
+                        claims[aid] = claimed_name(text)
+                    who = f"{alias}, qui se présente comme {claims[aid]}" if claims.get(aid) else alias
+                    line = f"Une voix inconnue ({who}), quelque part {towards(d_word)}, dit : « {text} »"
+                    label = (f"{alias} (se présente comme {claims[aid]}), inconnue ({towards(d_word)})"
+                             if claims.get(aid) else f"{alias}, inconnue ({towards(d_word)})")
                 self.tell(b, line, wake=wake)
                 self.remember(b, f"Entendu : {line}")
                 self.convo_add(b, aid, label, text, f"[{self.hhmm()}] {line}")
@@ -1192,12 +1225,12 @@ class Engine:
                     elif tuple(o["pos"]) in vis:
                         seen.append(f"{o['name'].capitalize()} {word} avec un clic.")
                     elif self.within(b["pos"], o["pos"], self.rule("click_radius")):
-                        seen.append(f"Tu entends un clic, vers le {direction_word(b['pos'], o['pos'])}.")
+                        seen.append(f"Tu entends un clic, {towards(direction_word(b['pos'], o['pos']))}.")
                 elif o["kind"] == "arch_click":
                     if tuple(o["pos"]) in vis:
                         seen.append(txt)
                     elif self.within(b["pos"], o["pos"], self.sc["hearing_radius"]):
-                        seen.append(f"Tu entends un cliquetis de fer, vers le {direction_word(b['pos'], o['pos'])}.")
+                        seen.append(f"Tu entends un cliquetis de fer, {towards(direction_word(b['pos'], o['pos']))}.")
                 elif tuple(o["pos"]) in vis:
                     seen.append(txt)
             if seen:
@@ -1205,8 +1238,8 @@ class Engine:
             arch_heard = [o for o, _ in changes if o["kind"] == "arch" and tuple(o["pos"]) not in vis
                           and self.within(b["pos"], o["pos"], self.sc["hearing_radius"] + 2)]
             if arch_heard:
-                self.tell(b, f"Tu entends un long grincement de fer, vers le "
-                             f"{direction_word(b['pos'], arch_heard[0]['pos'])}.", wake=True)
+                self.tell(b, f"Tu entends un long grincement de fer, "
+                             f"{towards(direction_word(b['pos'], arch_heard[0]['pos']))}.", wake=True)
         for o, txt in changes:
             if o["kind"] != "arch":
                 self.ev("mecanisme", txt, None, object=o["id"])
@@ -1441,7 +1474,7 @@ class Engine:
             if b["id"] == src["id"] or self.stage(b) == "nourrisson" or src["id"] in b["visible_people"]:
                 continue
             if self.within(b["pos"], src["pos"], self.sc["hearing_radius"] + 2):
-                self.tell(b, f"Tu entends {what}, vers le {direction_word(b['pos'], src['pos'])}.", wake=True)
+                self.tell(b, f"Tu entends {what}, {towards(direction_word(b['pos'], src['pos']))}.", wake=True)
 
     def _do_collect(self, a, d):
         o = self._near_object(a, d["target"], 1, manhattan)
