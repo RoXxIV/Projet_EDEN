@@ -84,6 +84,7 @@ eden/
 tests/            critères d'acceptation et tests du scénario « pierres »
 docs/GUIDE.md     guide d'utilisation détaillé
 docs/MONDES.md    créer et modifier un monde (carte, objets, règles, réglages)
+docs/PARAMETRES.md comprendre et régler la réflexion des habitants (modèle, mémoire, réveils…)
 ```
 
 ## Documents
