@@ -32,7 +32,7 @@ ITEMS = {"pioche": "pickaxe", "panier": "basket", "eau": "water", "nourriture": 
 # Clés autorisées : une faute de frappe est signalée au lieu d'être ignorée en silence.
 KEYS = {
     "": {"nom", "description", "carte", "legende", "noms", "mecanismes", "habitants", "temps", "corps", "sens",
-         "regles", "prenoms", "livres"},
+         "regles", "prenoms", "livres", "objectif"},
     "temps": {"debut", "minutes_par_pas"},
     "corps": {"jauge_max", "toutes_les_minutes", "soif_perte", "faim_perte", "portion_rend",
               "portions_portables", "bonus_panier"},
@@ -195,8 +195,10 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
                 placed.append((x, y, TYPES[t], e))
         carte.append(line)
     sc["carte"] = carte
-    if sum(1 for p in placed if p[2] == "arch") != 1:
-        raise ScenarioError("la carte doit contenir exactement une arche (pour l'instant)")
+    if sum(1 for p in placed if p[2] == "arch") > 1:
+        raise ScenarioError("la carte ne peut contenir qu'une seule arche (pour l'instant)")
+    if not any(p[2] == "arch" for p in placed):
+        sc.pop("arch", None)          # monde sans arche (et souvent sans mur)
 
     # Objets : noms lisibles, identifiants dérivés des noms
     objects, by_cell = [], {}
@@ -259,8 +261,8 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
             if target["kind"] != "arch":
                 raise ScenarioError(f"{where} : « s_ouvre_si » s'applique à l'arche, pas à {target['name']}")
             target["plates"] = plates(m["s_ouvre_si"], "s_ouvre_si")
-    arch = next(o for o in objects if o["kind"] == "arch")
-    if not arch.get("plates"):
+    arch = next((o for o in objects if o["kind"] == "arch"), None)
+    if arch and not arch.get("plates"):
         raise ScenarioError("l'arche a besoin d'un mécanisme : { \"objet\": \"<case de l'arche>\", \"s_ouvre_si\": [\"<plaque>\", …] }")
 
     # Habitants
@@ -354,6 +356,10 @@ def to_scenario(data: dict, folder_name: str = "") -> dict:
         sc["names_f"] = [str(x) for x in first["filles"]]
     if first.get("garcons"):
         sc["names_m"] = [str(x) for x in first["garcons"]]
+
+    # Objectif donné aux habitants (remplace « rester en vie » dans leurs règles).
+    if data.get("objectif"):
+        sc["goal"] = str(data["objectif"]).strip()
 
     # Livres posés au départ dans les boîtes à livres.
     sc["books"] = []

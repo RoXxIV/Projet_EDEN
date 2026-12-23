@@ -1,0 +1,98 @@
+// Monde « rencontre » — fichier à modifier à la main (les commentaires « // » sont autorisés).
+// Tout ce qui n'est pas écrit garde sa valeur par défaut. Référence complète : docs/MONDES.md.
+// Après une modification, relance EDEN : en cas d'erreur, un message dit quoi corriger.
+{
+  // ───────────── Identité ─────────────
+  "nom": "rencontre",
+  "description": "Une prairie ouverte, sans mur. Deux maisons éloignées ; au centre, un puits, un potager et une boîte à livres.",
+
+  // ───────────── Objectif ─────────────
+  // Remplace, dans les règles des habitants, la phrase « Ton objectif initial est de rester en vie… ».
+  "objectif": "Ton but est de rencontrer quelqu'un, d'apprendre à le connaître, de tomber amoureux·se et d'avoir des enfants ensemble. Pour cela, il faut aussi rester en vie. Tu es libre de choisir comment.",
+
+  // ───────────── Carte ─────────────
+  // Une ligne par rangée : la 1re ligne est la rangée 1, les colonnes sont A, B, C… de gauche à droite.
+  "carte": [
+    "...............",   //  1
+    "...............",   //  2
+    "...............",   //  3
+    ".......P.......",   //  4   puits en H4
+    "...............",   //  5
+    ".M.....L.....N.",   //  6   maisons en B6 et N6, boîte à livres en H6
+    "...............",   //  7
+    ".......J.......",   //  8   potager en H8
+    "...............",   //  9
+    "...............",   // 10
+    "..............."    // 11
+  ],                     //  ABCDEFGHIJKLMNO
+
+  // Types : sol, mur, arche, maison, puits, potager, boite_a_livres, plaque, pierre.
+  "legende": {
+    "M": { "type": "maison", "nom": "maison ouest" },
+    "N": { "type": "maison", "nom": "maison est" },
+    "P": "puits",
+    "J": "potager",
+    "L": { "type": "boite_a_livres", "nom": "boîte à livres" }
+  },
+
+  // ───────────── Habitants de départ ─────────────
+  // objets possibles : pioche, panier (porte plus), eau, nourriture.
+  "habitants": [
+    {
+      "nom": "Lina", "sexe": "F",
+      "depart": "B6", "maison": "B6",
+      "objets": [],
+      "caractere": { "curiosite": 0.7, "prudence": 0.4, "sociabilite": 0.7 }   // de 0 à 1
+    },
+    {
+      "nom": "Noé", "sexe": "M",
+      "depart": "N6", "maison": "N6",
+      "objets": ["panier"],
+      "caractere": { "curiosite": 0.5, "prudence": 0.5, "sociabilite": 0.7 }
+    }
+  ],
+
+  // ───────────── Temps ─────────────
+  "temps": {
+    "debut": "08:00",          // heure du réveil au jour 1
+    "minutes_par_pas": 5       // durée d'une action simple ou d'une case de marche
+  },
+
+  // ───────────── Corps ─────────────
+  "corps": {
+    "jauge_max": 100,
+    "toutes_les_minutes": 30,  // la soif et la faim progressent toutes les 30 min
+    "soif_perte": 2,           // 100 points → 25 h sans boire
+    "faim_perte": 1,           // 100 points → 50 h sans manger
+    "portion_rend": 40,
+    "portions_portables": 4,
+    "bonus_panier": 4
+  },
+
+  // ───────────── Sens ─────────────
+  "sens": {
+    "vue": 6,                  // en cases
+    "ouie": 8                  // en cases : au départ, les deux maisons sont trop loin pour s'entendre
+  },
+
+  // ───────────── Règles ─────────────
+  "regles": {
+    "famille": {
+      "gestation_jours": 2,    // naissance 2 jours après l'accord
+      "autonomie_jours": 2,    // l'enfant se débrouille seul à partir de 2 jours
+      "adulte_jours": 5,       // adulte à 5 jours
+      "population_max": 12
+    },
+    "aide_aux_habitants": "neutre"
+  },
+
+  // ───────────── Livres de départ ─────────────
+  // Aucun : la boîte à livres est vide, à eux de l'utiliser (voir docs/MONDES.md, section livres).
+  "livres": [],
+
+  // ───────────── Prénoms des enfants ─────────────
+  "prenoms": {
+    "filles": ["Iris", "Maya", "Rose", "Alba", "Nina", "Léa", "Zoé", "Clara", "Jade", "Elsa", "Mila", "Sara"],
+    "garcons": ["Hugo", "Elio", "Nils", "Tom", "Léo", "Sacha", "Axel", "Jules", "Malo", "Timo", "Gabin", "Oscar"]
+  }
+}

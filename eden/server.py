@@ -116,6 +116,8 @@ def status_payload(runner) -> dict:
         "scenario": sc.get("name", "eden"), "modele": sc.get("modele") or sc.get("name", "eden"),
         "daily_control": eng.rule("daily_control"), "coords": eng.rule("coords"),
         "gate_open": bool(state.get("gate_open")),
+        "has_arch": bool(sc.get("arch")), "has_wall": any("#" in r for r in sc.get("carte") or []) or "carte" not in sc,
+        "description": sc.get("description", ""), "goal": sc.get("goal", ""),
         "plates": {o["id"]: bool(o.get("pressed")) for o in state["objects"].values() if o["kind"] == "plate"},
         "resources": {o["id"]: bool(o.get("open", True)) for o in state["objects"].values() if o.get("plate")},
         "end_reason": state["end_reason"], "milestones": {k: (clock.label(sc, v) if isinstance(v, int) and k not in

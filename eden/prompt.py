@@ -67,6 +67,10 @@ def system_prompt(sc: dict) -> str:
         out = out.replace('"x,y"', '"C4"').replace("Un déplacement d'une case",
                                                    "Une case se note lettre de colonne + numéro de ligne (ex. C4). "
                                                    "Un déplacement d'une case")
+    if sc.get("goal"):
+        out = out.replace("Ton objectif initial est de rester en vie. Tu es libre de choisir tes autres buts.", sc["goal"])
+    if not any("#" in r for r in sc.get("carte") or []):
+        out = out.replace(", même à travers le mur", "")
     return out.replace(
         "Ne décris pas ton raisonnement",
         f"Ta voix porte à environ {sc['hearing_radius']} cases autour de toi ; au-delà, personne ne l'entend. "

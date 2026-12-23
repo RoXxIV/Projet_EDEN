@@ -117,12 +117,12 @@
         <h3>Jalons</h3>
         <ul>
           <li>Premier contact : {{ w.milestones.first_contact || '—' }}</li>
-          <li>Brèche dans le mur : {{ w.milestones.breach || '—' }}</li>
+          <li v-if="w.has_wall">Brèche dans le mur : {{ w.milestones.breach || '—' }}</li>
           <li>Premier transfert : {{ w.milestones.first_transfer || '—' }}</li>
           <li v-if="w.daily_control">Contrôles réussis : {{ w.milestones.controls_ok }}</li>
           <li>Naissances : {{ w.milestones.births }}</li>
           <li v-if="w.daily_control">Ouverture de l'arche : {{ w.milestones.arch_open || '—' }}</li>
-          <li v-else>Première levée de la grille : {{ w.milestones.gate_open || '—' }}</li>
+          <li v-else-if="w.has_arch">Première levée de la grille : {{ w.milestones.gate_open || '—' }}</li>
         </ul>
         <h3>État du monde</h3>
         <div class="world-state">
@@ -133,13 +133,13 @@
             </div>
           </template>
           <template v-else>
-            <div class="pill">Plaques :
+            <div class="pill" v-if="Object.keys(w.plates).length">Plaques :
               <span v-for="(on, id) in w.plates" :key="id" class="led" :class="{on}" :title="id">{{ plateLabel(id) }} {{ on ? '●' : '○' }}</span>
             </div>
             <div class="pill" v-for="(on, id) in w.resources" :key="id">{{ id }} <span class="led" :class="{on}">{{ on ? 'ouvert' : 'fermé' }}</span></div>
           </template>
           <div class="pill" v-if="w.arch_open && w.daily_control">Arche ouverte</div>
-          <div class="pill" v-if="!w.daily_control">Grille de l'arche <span class="led" :class="{on: w.gate_open}">{{ w.gate_open ? 'levée' : 'baissée' }}</span></div>
+          <div class="pill" v-if="!w.daily_control && w.has_arch">Grille de l'arche <span class="led" :class="{on: w.gate_open}">{{ w.gate_open ? 'levée' : 'baissée' }}</span></div>
         </div>
       </div>
     </section>
@@ -299,7 +299,22 @@
       <button class="modal-close" @click="showRules = false" title="Fermer (Échap)">✕</button>
       <h2>Les règles du monde<span v-if="st.monde"> « {{ st.monde }} »</span></h2>
 
-      <template v-if="!w || w.modele === 'pierres' || !w.daily_control">
+      <template v-if="w && !w.has_wall">
+        <h3>🌍 Le monde</h3>
+        <p>{{ w.description || "Une prairie ouverte, sans mur." }} Les habitants sont pilotés par une IA qui ne connaît
+          que ce qu'ils ont vu, entendu ou lu.</p>
+        <h3 v-if="w.goal">🎯 Ce qu'ils cherchent</h3>
+        <p v-if="w.goal">On leur dit seulement ceci : « {{ w.goal }} » Le reste, c'est à eux de le vivre.</p>
+        <h3>💧 Survivre</h3>
+        <p>Il faut boire et manger. Sans eau, on tient environ <b>1 jour</b> ; sans nourriture, environ <b>2 jours</b>.
+          Le puits et le potager sont au centre, ouverts à tous : on y boit et on y mange sur place, ou on en emporte
+          des portions.</p>
+        <h3>👀 Voir et entendre</h3>
+        <p>On voit à {{ view ? view.vision_radius : 6 }} cases et on entend à {{ view ? view.hearing_radius : 8 }} cases.
+          Au départ, chacun est seul dans sa maison et ne sait pas que l'autre existe.</p>
+      </template>
+
+      <template v-else-if="!w || w.modele === 'pierres' || !w.daily_control">
         <h3>🌍 Le monde</h3>
         <p>Une prairie coupée en deux par un grand mur. <b>Lina</b> vit à l'ouest, <b>Noé</b> à l'est.
           Au départ, aucun des deux ne sait que l'autre existe. Ils sont pilotés par une IA qui ne connaît
@@ -355,10 +370,10 @@
       </template>
 
       <h3>📚 Les boîtes à livres</h3>
-      <p v-if="view && view.books_initial">Il y en a une de chaque côté. <b>Au départ, elles contiennent de vieux livres</b>
+      <p v-if="view && view.books_initial"><span v-if="w && !w.has_wall">Il y en a une, au centre</span><span v-else>Il y en a une de chaque côté</span>. <b>Au départ, elles contiennent de vieux livres</b>
         ({{ view.books_initial }} en tout), laissés par d'anciens habitants : on ne sait ce qu'ils disent qu'en les lisant.
         Leur texte se règle dans <code>monde.jsonc</code>, section <code>livres</code>.</p>
-      <p>Il y en a une de chaque côté<span v-if="!(view && view.books_initial)">. <b>Elles sont vides au départ.</b></span><span v-else>.</span> Un habitant peut y écrire un texte
+      <p><span v-if="w && !w.has_wall">Il y en a une, au centre</span><span v-else>Il y en a une de chaque côté</span><span v-if="!(view && view.books_initial)">. <b>Elles sont vides au départ.</b></span><span v-else>.</span> Un habitant peut y écrire un texte
         (une découverte, un conseil, un message), et n'importe qui pourra le lire plus tard. C'est leur façon de laisser
         une trace, ou de transmettre ce qu'ils ont appris à leurs enfants.</p>
 

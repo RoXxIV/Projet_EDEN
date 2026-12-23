@@ -423,7 +423,8 @@ class Engine:
         return x == self.sc["wall_x"]
 
     def is_arch(self, x, y) -> bool:
-        return [x, y] == list(self.sc["arch"])
+        arch = self.sc.get("arch")
+        return arch is not None and [x, y] == list(arch)
 
     def is_open(self, x, y) -> bool:
         return key(x, y) in self.s["wall"]["open"]
