@@ -232,7 +232,8 @@ def build_observation(eng: Engine, a: dict) -> str:
     L.append(f"BESOINS : satiété {a['satiety']}/100 ({gauge_word(a['satiety'])} ; {eng.depletion_text(a, 'satiety')}), "
              f"hydratation {a['hydration']}/100 ({gauge_word(a['hydration'])} ; "
              f"{eng.depletion_text(a, 'hydration')}). Ce sont des projections si tu ne consommes rien.")
-    here = ", ".join(o["name"] for o in eng.objects_at(*a["pos"]))
+    # L'objet sous ses pieds avec son état (une plaque sous soi n'apparaît pas dans VISIBLE).
+    here = ", ".join(o["name"] + (f", {eng.state_word(o)}" if eng.state_word(o) else "") for o in eng.objects_at(*a["pos"]))
     L.append(f"POSITION : {eng.cell_name(a['pos'])}" + (f" (sur : {here})" if here else "") + ".")
     inv = eng.held(a["id"])
     counts: dict[str, int] = {}

@@ -98,3 +98,11 @@ def test_la_grammaire_de_read_demande_la_cible_avant_la_pensee():
     v = next(v for v in OLLAMA_SCHEMA["anyOf"] if v["properties"]["action"]["enum"] == ["READ"])
     keys = list(v["properties"])
     assert keys.index("target") < keys.index("pensee")
+
+
+def test_l_etat_de_la_plaque_sous_ses_pieds_est_indique():
+    eng = _eng()
+    lina = eng.agent("A")
+    lina["pos"] = [6, 6]                       # G7 : plaque 3, chargée par sa pierre
+    eng.update_knowledge(lina)
+    assert "POSITION : G7 (sur : plaque 3, enfoncée)." in build_observation(eng, lina)
