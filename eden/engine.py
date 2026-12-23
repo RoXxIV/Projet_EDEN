@@ -924,10 +924,15 @@ class Engine:
             if key(*cell) not in a["known_cells"]:
                 return "case jamais vue (explore d'abord)"
             goals = {cell}
+            label = f"case {self.cell_name(cell)}"
             if not self.known_passable(a, *cell):
                 goals = self.adjacent_cells(cell)
                 blocked_cell = cell
-            label = f"case {self.cell_name(cell)}"
+                # Une case désignée par ses coordonnées peut être celle d'un puits ou d'un potager connu.
+                here = next((o for o in a["known_objects"].values()
+                             if tuple(o["pos"]) == tuple(cell) and o["kind"] in BLOCKING_KINDS), None)
+                if here:
+                    solid, label = True, f"{here['name']}"
         else:
             o = self.find_object(target, a)
             if o:

@@ -33,3 +33,13 @@ def test_eden_garde_l_ancienne_notation():
     st = _world("eden")
     user = build_messages(Engine(st), st["agents"]["B"])[-1]["content"]
     assert "POSITION : 17,7" in user
+
+
+def test_viser_la_case_du_puits_par_ses_coordonnees_dit_qu_on_est_assez_pres():
+    st = _world("pierres")
+    eng = Engine(st)
+    lina = st["agents"]["A"]
+    lina["pos"] = [3, 5]
+    eng.update_knowledge(lina)
+    msg = eng._start_move(lina, {"action": "MOVE", "target": "E6"})
+    assert "juste à côté de puits (E6)" in msg and "assez près pour agir dessus" in msg
