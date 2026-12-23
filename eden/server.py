@@ -41,11 +41,14 @@ def view_payload(state: dict, perspective: str | None = None) -> dict:
                     if i["kind"] == "stone" and i["holder"] in state["agents"]],
         "agents": agents, "holders": state.get("last_holders", {}),
         "arch_open": state["arch_open"] or bool(state.get("gate_open")),
-        "speech": [s for s in state.get("speech_log", []) if s["step"] >= state["step"] - 6],
+        "speech": [dict(s, time=clock.hhmm(clock.minute_of_day(sc, s["step"])))
+                   for s in state.get("speech_log", []) if s["step"] >= state["step"] - 12],
         # Pensées récentes (privées : dans la vue d'un habitant, seulement les siennes).
-        "thoughts": [{"agent": a["id"], "text": a["last_thought"]} for a in state["agents"].values()
+        "thoughts": [{"agent": a["id"], "text": a["last_thought"], "step": a.get("last_thought_step", 0),
+                      "time": clock.hhmm(clock.minute_of_day(sc, a.get("last_thought_step", 0)))}
+                     for a in state["agents"].values()
                      if a["alive"] and not a["left"] and a.get("last_thought")
-                     and a.get("last_thought_step", -99) >= state["step"] - 6
+                     and a.get("last_thought_step", -99) >= state["step"] - 12
                      and (not perspective or a["id"] == perspective)],
         "clock": clock.label(sc, state["step"]), "step": state["step"], "world": state["world_id"],
         "hearing_radius": sc["hearing_radius"], "vision_radius": sc["vision_radius"],

@@ -101,6 +101,21 @@ a { color: var(--accent); }
 
 /* Carte : coordonnées autour, en blanc, sans fond */
 .map-frame { display: grid; grid-template-columns: 26px auto; grid-template-rows: auto 20px; justify-content: center; }
+.map-frame.sided { grid-template-columns: minmax(0, 1fr) 26px auto minmax(0, 1fr); justify-content: stretch; }
+.map-frame .axis-rows { grid-column: 1; grid-row: 1; } .map-frame .canvas-wrap { grid-column: 2; grid-row: 1; } .map-frame .axis-cols { grid-column: 2; grid-row: 2; }
+.map-frame.sided .talk-left { grid-column: 1; grid-row: 1; } .map-frame.sided .axis-rows { grid-column: 2; }
+.map-frame.sided .canvas-wrap, .map-frame.sided .axis-cols { grid-column: 3; } .map-frame.sided .talk-right { grid-column: 4; grid-row: 1; }
+.talk { position: relative; min-width: 0; }
+.talk-in { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 8px; }
+.talk-left .talk-in { align-items: flex-end; text-align: left; }
+.talk-who { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 5px; }
+.talk-who b { font-size: 12.5px; padding: 1px 8px; border-radius: 4px; align-self: flex-start; color: #fff; }
+.talk-who b.f { background: rgba(125,35,53,.9); } .talk-who b.m { background: rgba(35,63,125,.9); }
+.talk-who p { margin: 0; padding: 6px 9px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; }
+.talk-who p span { font-size: 10.5px; opacity: .65; margin-right: 4px; font-style: normal; font-variant-numeric: tabular-nums; }
+.talk-who p.say { background: #fff6dc; color: #2b2414; }
+.talk-who p.think { background: rgba(70,52,110,.35); color: #ddd0f5; border: 1px dashed #a993d8; font-style: italic; border-radius: 14px; }
+.talk-who p.old { opacity: .55; }
 .axis-rows { display: flex; flex-direction: column; }
 .axis-rows span { flex: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; }
 .axis-cols { display: flex; }

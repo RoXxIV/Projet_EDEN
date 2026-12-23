@@ -161,6 +161,24 @@
     ctx.fillStyle = fg; ctx.fillText(text, x + 4, y);
   }
 
+  // Petit signe « il parle » (bulle crème) ou « il pense » (trois ronds violets) au coin de l'habitant.
+  function marker(ctx, x, y, thought) {
+    ctx.save();
+    if (thought) {
+      ctx.fillStyle = '#c7b8e8'; ctx.strokeStyle = 'rgba(30,20,50,.8)'; ctx.lineWidth = 1;
+      [[0, 0, 4.5], [-6, 7, 2.6], [-9, 11, 1.6]].forEach(([dx, dy, r]) => {
+        ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+    } else {
+      ctx.fillStyle = '#fff6dc'; ctx.strokeStyle = 'rgba(40,30,10,.85)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x - 8, y - 6, 16, 11, 3); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 5, y + 5); ctx.lineTo(x - 8, y + 9); ctx.lineTo(x - 1, y + 5); ctx.fill();
+      ctx.fillStyle = '#3a2f18';
+      [-4, 0, 4].forEach(dx => { ctx.beginPath(); ctx.arc(x + dx, y - 0.5, 1.2, 0, Math.PI * 2); ctx.fill(); });
+    }
+    ctx.restore();
+  }
+
   function wrapText(ctx, text, maxW, maxLines) {
     const words = text.split(/\s+/), lines = [];
     let cur = '';
@@ -281,14 +299,26 @@
       label(ctx, g.map(x => x.name).join(', '), M + a.pos[0] * T + 16, M + a.pos[1] * T + 2,
         one ? (a.sex === 'F' ? 'rgba(125,35,53,.9)' : 'rgba(35,63,125,.9)') : 'rgba(40,40,40,.9)', '#fff');
     });
+    const recent = x => (x.step === undefined || x.step >= v.step - 6);
+    if (v.sideText) {
+      // Le texte est dans les colonnes à côté de la carte : ici, un simple signe au-dessus de l'habitant.
+      const talking = new Set((v.speech || []).filter(recent).map(s => s.agent));
+      const thinking = new Set(v.showThoughts !== false ? (v.thoughts || []).filter(recent).map(t => t.agent) : []);
+      agents.forEach(a => {
+        const x = M + a.pos[0] * T + T - 3, y = M + a.pos[1] * T + 3;
+        if (talking.has(a.id)) marker(ctx, x, y, false);
+        else if (thinking.has(a.id)) marker(ctx, x, y, true);
+      });
+      return;
+    }
     const latest = {};
-    (v.speech || []).forEach(s => { latest[s.agent] = s; });
+    (v.speech || []).filter(recent).forEach(s => { latest[s.agent] = s; });
     const placed = [];
     Object.values(latest).forEach(s => {
       const a = agents.find(x => x.id === s.agent);
       if (a) bubble(ctx, a.name + ' : ' + s.text, M + a.pos[0] * T + 16, M + a.pos[1] * T, placed);
     });
-    if (v.showThoughts !== false) (v.thoughts || []).forEach(t => {
+    if (v.showThoughts !== false) (v.thoughts || []).filter(recent).forEach(t => {
       const a = agents.find(x => x.id === t.agent);
       if (a) bubble(ctx, a.name + ' pense : ' + t.text, M + a.pos[0] * T + 16, M + a.pos[1] * T, placed, true);
     });

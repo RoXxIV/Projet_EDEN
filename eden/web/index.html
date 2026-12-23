@@ -44,13 +44,26 @@
           </label>
         </div>
       </div>
-      <div class="map-frame" ref="frame">
+      <div class="map-frame" :class="{ sided: sideText }" ref="frame">
+        <aside class="talk talk-left" v-if="sideText"><div class="talk-in">
+          <div class="talk-who" v-for="p in talkSides.left" :key="p.id">
+            <b :class="p.sex === 'F' ? 'f' : 'm'">{{ p.name }}</b>
+            <p class="say" v-for="(s, i) in p.speech" :key="i" :class="{ old: s.old }"><span>{{ s.time }}</span> {{ s.text }}</p>
+            <p class="think" v-if="p.thought" :class="{ old: p.thought.old }"><span>{{ p.thought.time }}</span> {{ p.thought.text }}</p>
+          </div>
+        </div></aside>
         <div class="axis-rows"><span v-for="r in mapRows" :key="r">{{ r }}</span></div>
         <div class="canvas-wrap">
           <canvas ref="cv" width="672" height="480" @click="clickMap"></canvas>
           <div class="placeholder" v-if="!view">Chargement de la carte…</div>
         </div>
-        <div></div>
+        <aside class="talk talk-right" v-if="sideText"><div class="talk-in">
+          <div class="talk-who" v-for="p in talkSides.right" :key="p.id">
+            <b :class="p.sex === 'F' ? 'f' : 'm'">{{ p.name }}</b>
+            <p class="say" v-for="(s, i) in p.speech" :key="i" :class="{ old: s.old }"><span>{{ s.time }}</span> {{ s.text }}</p>
+            <p class="think" v-if="p.thought" :class="{ old: p.thought.old }"><span>{{ p.thought.time }}</span> {{ p.thought.text }}</p>
+          </div>
+        </div></aside>
         <div class="axis-cols"><span v-for="c in mapCols" :key="c">{{ c }}</span></div>
       </div>
       <div class="caption" v-if="view && view.perspective">

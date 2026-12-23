@@ -11,7 +11,7 @@ createApp({
   data() {
     return {
       st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView')) || 1000,
-      showThoughts: localStorage.getItem('eden.showThoughts') !== '0', showRules: false,
+      showThoughts: localStorage.getItem('eden.showThoughts') !== '0', showRules: false, sideText: true,
       selected: null, agent: null,
       events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
       tab: 'chronique', tabs: [
@@ -27,6 +27,20 @@ createApp({
     showThoughts(v) { localStorage.setItem('eden.showThoughts', v ? '1' : '0'); this.redraw(); },
   },
   computed: {
+    // Paroles (3 dernières, sur 1 h) et dernière pensée de chaque habitant, rangées du côté de la carte où il se trouve.
+    talkSides() {
+      const v = this.view, out = { left: [], right: [] };
+      if (!v) return out;
+      const old = x => x.step < v.step - 6;
+      const agents = v.perspective ? v.agents.filter(a => a.id === v.perspective.id || (v.perspective.visible || []).includes(a.pos.join(','))) : v.agents;
+      agents.forEach(a => {
+        const speech = (v.speech || []).filter(s => s.agent === a.id).slice(-3).map(s => ({ ...s, old: old(s) }));
+        const t = this.showThoughts ? (v.thoughts || []).find(x => x.agent === a.id) : null;
+        if (!speech.length && !t) return;
+        out[a.pos[0] < v.width / 2 ? 'left' : 'right'].push({ id: a.id, name: a.name, sex: a.sex, speech, thought: t ? { ...t, old: old(t) } : null });
+      });
+      return out;
+    },
     mapRows() {
       const v = this.view; if (!v) return [];
       return Array.from({ length: v.height }, (_, y) => v.coords === 'lettres' ? y + 1 : y);
@@ -84,6 +98,7 @@ createApp({
     redraw() {
       if (!this.view) return;
       this.view.showThoughts = this.showThoughts;
+      this.view.sideText = this.sideText;
       EdenRender.draw(this.$refs.cv.getContext('2d'), this.view);
       this.fitMap();
     },
@@ -94,7 +109,11 @@ createApp({
       const top = frame.getBoundingClientRect().top + window.scrollY;
       const availH = Math.max(220, window.innerHeight - top - 14 - 20);   // 20 px : lettres des colonnes
       const availW = Math.max(220, frame.parentElement.clientWidth - 24 - 26); // 26 px : numéros des lignes
-      cv.style.width = Math.floor(Math.min(availW, availH * cv.width / cv.height)) + 'px';
+      const w = Math.floor(Math.min(availW, availH * cv.width / cv.height));
+      cv.style.width = w + 'px';
+      // Colonnes de texte à gauche et à droite s'il reste au moins 110 px de chaque côté ; sinon, bulles sur la carte.
+      const side = (availW - w) / 2 >= 110;
+      if (side !== this.sideText) { this.sideText = side; this.$nextTick(() => this.redraw()); }
     },
     clickMap(ev) {
       if (!this.view) return;
