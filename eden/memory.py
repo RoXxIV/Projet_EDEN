@@ -93,7 +93,7 @@ def consolidate(engine, client=None, log=print) -> int:
                         {"role": "user", "content": f"Habitant : {a['name']}, {sex}. Période : {label}.\n\n"
                                                     f"Faits sûrs (vus de ses yeux) :\n{facts(engine, a)}\n\n"
                                                     f"Carnet :\n{carnet(a)}\n\nÉcris maintenant son souvenir."}]
-            r = client.chat(messages, None, options={"num_predict": 220, "temperature": 0.3})
+            r = client.chat(messages, None, options={"num_predict": 220, "temperature": 0.3}, think=False)
             text = clip(" ".join(r["content"].split()))
         mems = a.setdefault("memories", [])
         mems.append({"label": label, "text": text, "step": s["step"]})

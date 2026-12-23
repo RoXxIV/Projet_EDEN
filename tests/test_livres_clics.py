@@ -124,3 +124,11 @@ def test_deja_la_repete_est_signale_et_regroupe():
     assert "(3e fois de suite)" in noe["inbox"][-1]
     obs = build_observation(eng, noe)
     assert obs.count("MOVE target=plaque_o7") == 1 and "(×3)" in obs
+
+
+def test_option_reflexion_de_qwen3():
+    from eden.ollama import OllamaClient
+    base = {"host": "http://127.0.0.1:1", "model": "qwen3:8b"}
+    off, on = OllamaClient(base), OllamaClient({**base, "think": True})
+    assert not off.think and off.options["num_ctx"] == 4096
+    assert on.think and on.options["num_ctx"] >= 7168 and on.think_predict == 2500

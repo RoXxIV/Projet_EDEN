@@ -24,8 +24,13 @@ class OllamaClient:
         }
         if "use_mmap" in cfg:  # false : pas de copie du modèle en RAM quand il tient entièrement sur le GPU
             self.options["use_mmap"] = bool(cfg["use_mmap"])
+        # Réflexion de qwen3 : la réflexion compte dans la longueur produite et dans la fenêtre de lecture.
+        self.think = bool(cfg.get("think", False))
+        if self.think:
+            self.options["num_ctx"] = max(self.options["num_ctx"], cfg.get("num_ctx_think", 7168))
+            self.think_predict = cfg.get("num_predict_think", 2500)
         self.keep_alive = cfg.get("keep_alive", "30m")
-        self.timeout = cfg.get("timeout_s", 180)
+        self.timeout = cfg.get("timeout_s", 180) * (3 if self.think else 1)
         self.think_supported = True
 
     def _req(self, path: str, payload: dict | None = None, timeout: float | None = None):
@@ -99,13 +104,19 @@ class OllamaClient:
                 pass
         return False
 
-    def chat(self, messages: list[dict], schema: dict | None, options: dict | None = None) -> dict:
+    def chat(self, messages: list[dict], schema: dict | None, options: dict | None = None,
+             think: bool | None = None) -> dict:
+        """think=None : réglage du monde (décisions) ; False forcé pour les résumés (souvenirs, chronique)."""
+        think = self.think if think is None else think
+        opts = {**self.options, **(options or {})}
+        if think:
+            opts["num_predict"] = self.think_predict
         payload = {"model": self.model, "messages": messages, "stream": False,
-                   "options": {**self.options, **(options or {})}, "keep_alive": self.keep_alive}
+                   "options": opts, "keep_alive": self.keep_alive}
         if schema is not None:
             payload["format"] = schema
         if self.think_supported:
-            payload["think"] = False
+            payload["think"] = think
         t0 = time.perf_counter()
         try:
             res = self._req("/api/chat", payload)
@@ -120,6 +131,7 @@ class OllamaClient:
         msg = res.get("message", {})
         return {
             "content": msg.get("content", ""),
+            "thinking": msg.get("thinking", "") or "",
             "latency": latency,
             "tokens_in": res.get("prompt_eval_count", 0) or 0,
             "tokens_out": res.get("eval_count", 0) or 0,

@@ -52,6 +52,7 @@ Exemple de `reglages.json` qui change le cerveau et le rythme d'un monde :
 | `temperature` | `0.7` | La part de hasard dans le choix des mots. | **Basse (0,2 à 0,4)** : réponses prévisibles et cohérentes, mais répétitives (les mêmes phrases reviennent). **Haute (0,9 à 1,2)** : plus de variété et d'initiatives surprenantes, mais plus d'incohérences et de JSON raté. 0,7 est un compromis. |
 | `num_ctx` | `4096` | La taille de la fenêtre de lecture du modèle, en jetons : fiche et réponse comprises. | La fiche monte à environ 2 300 jetons, donc il reste de la marge. **Ne la baisse pas** : une fiche trop longue serait coupée par le début, et l'habitant perdrait ses règles. L'augmenter ne sert à rien aujourd'hui et prend de la mémoire sur la carte graphique. |
 | `num_predict` | `200` | La longueur maximale d'une réponse, en jetons. | Une décision fait 40 à 125 jetons. Trop bas (moins de 120 environ), le JSON est coupé et la décision est perdue. Plus haut ne rend pas plus intelligent : ça autorise seulement des phrases plus longues. |
+| `think` | `false` | La **réflexion** de qwen3 : avant de répondre, il raisonne longuement (en anglais), puis donne sa décision. | Décisions potentiellement plus logiques, mais environ **10 fois plus lentes** (≈ 30 s au lieu de 3 s, mesuré). Sa réflexion est lisible dans l'onglet Habitant, rubrique « Réponse brute ». Les souvenirs et la chronique restent sans réflexion. Quand elle est activée, `num_ctx_think` (7168) et `num_predict_think` (2500) remplacent `num_ctx` et `num_predict`. |
 | `keep_alive` | `30m` | Combien de temps Ollama garde le modèle chargé après le dernier appel. | Ça ne change rien aux décisions. Plus court, la mémoire de la carte graphique se libère plus vite quand EDEN est en pause, mais la reprise coûte 15 à 40 s de rechargement. |
 | `timeout_s` | `180` | Délai d'attente maximal d'une réponse. | Ça ne joue que si Ollama plante ou se bloque. |
 
@@ -140,7 +141,7 @@ C'est le paramètre le plus puissant après le choix du modèle : une phrase ajo
 
 | Réglage | Valeur | Rôle |
 |---|---|---|
-| Mode « réflexion » de qwen3 (`think`) | désactivé | qwen3 sait réfléchir à voix basse avant de répondre. Désactivé, il répond 3 à 5 fois plus vite. L'activer pourrait améliorer les décisions difficiles, au prix de la vitesse (non mesuré). |
+| Mode « réflexion » de qwen3 (`think`) | désactivé par défaut | **Devenu réglable** : `"think": true` dans la section `"ollama"` de `reglages.json` (voir §2.1). |
 | Schéma JSON imposé | une variante par action | Ollama force le modèle à produire un JSON valide, avec les bons champs pour chaque action. C'est ce qui a supprimé les erreurs « MOVE exige le champ target ». |
 | Pensée (`pensee`) | obligatoire, une phrase | Ce que tu vois dans les bulles violettes. Elle n'a aucun effet sur le monde, mais elle entre dans leur carnet (§3.4). |
 | Réponse invalide | 2 essais | Si le JSON est inutilisable, on redemande une fois en expliquant l'erreur. Au deuxième échec, l'habitant passe son tour (« réponse inutilisable »). Une heure ambiguë (« 18:05 » déjà passée) est redemandée sans faire perdre de temps. |

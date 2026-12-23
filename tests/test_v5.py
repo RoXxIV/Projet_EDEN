@@ -211,7 +211,7 @@ def test_souvenir_recoit_les_faits_surs(eng):
     class Fake:
         seen = []
 
-        def chat(self, messages, schema, options=None):
+        def chat(self, messages, schema, options=None, think=None):
             Fake.seen.append(messages)
             return {"content": "Souvenir.", "latency": 0.0}
 

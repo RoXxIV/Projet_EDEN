@@ -513,7 +513,7 @@ def test_souvenirs_toutes_les_six_heures_sans_memoire_d_autrui(eng):
         def __init__(self):
             self.seen = []
 
-        def chat(self, messages, schema, options=None):
+        def chat(self, messages, schema, options=None, think=None):
             self.seen.append(messages[-1]["content"])
             return {"content": "J'ai entendu une voix derrière le mur.", "latency": 0.1}
 

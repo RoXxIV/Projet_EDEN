@@ -16,6 +16,9 @@ DEFAULT_CONFIG = {
         "num_predict": 200,
         "keep_alive": "30m",
         "timeout_s": 180,
+        "think": False,              # réflexion de qwen3 avant chaque décision (bien plus lent)
+        "num_predict_think": 2500,   # longueur max (réflexion + réponse) quand think est activé
+        "num_ctx_think": 7168,       # fenêtre de lecture quand think est activé (fiche + réflexion)
     },
     "server": {"host": "127.0.0.1", "port": 8765, "open_browser": True},
     "simulation": {

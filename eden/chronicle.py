@@ -51,6 +51,6 @@ def summarize(client: OllamaClient, label: str, events: list[dict], population: 
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"Période : {label}.\nHabitants : {population}.\n\nJournal :\n{body}\n\n"
                                             "Écris maintenant la chronique."}]
-    r = client.chat(messages, None, options={"num_predict": 500, "temperature": 0.5})
+    r = client.chat(messages, None, options={"num_predict": 500, "temperature": 0.5}, think=False)
     text = r["content"].strip()
     return {"text": text, "latency": r["latency"]}

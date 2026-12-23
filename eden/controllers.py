@@ -35,7 +35,8 @@ class OllamaController:
             meta["latency"] += r["latency"]
             meta["tokens_in"] += r["tokens_in"]
             meta["tokens_out"] += r["tokens_out"]
-            meta["raw"] = r["content"]
+            # La réflexion (si activée) est gardée avec la réponse, pour la lire dans l'onglet Habitant.
+            meta["raw"] = (f"[Réflexion]\n{r['thinking'].strip()}\n\n[Réponse]\n" if r.get("thinking") else "") + r["content"]
             try:
                 d = parse_decision(r["content"])
             except DecisionError as e:
