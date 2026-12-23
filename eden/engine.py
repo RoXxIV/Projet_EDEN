@@ -855,6 +855,12 @@ class Engine:
         if not say:
             return None
         convo = a.get("convo") or []
+        if self.sc.get("arch_mode") == "plates":
+            heard = next((c for c in reversed(convo[-8:]) if not c["self"] and similar(say, c["text"])), None)
+            if heard:
+                self.tell(a, f"Ta phrase « {say} » reprenait presque mot pour mot ce que {heard['label']} "
+                             f"avait dit à {heard['t']}.")
+                self.ev("recopie", f"{a['name']} reprend presque mot pour mot une phrase entendue.", a["id"], say=say)
         own = [c for c in convo if c["self"]]
         same = 0
         for c in reversed(own):

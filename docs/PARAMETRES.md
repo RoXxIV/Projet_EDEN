@@ -125,6 +125,7 @@ Un texte fixe, envoyé avant chaque fiche ([eden/prompt.py](../eden/prompt.py)).
 - une action ou une case prend 5 minutes, et il vaut mieux préférer les actions longues quand rien ne presse ;
 - évite de répéter une action qui ne t'a rien appris ;
 - quand tu parles, fais avancer l'échange (présente-toi, pose une question précise, partage une découverte) ;
+- une parole tient en une ou deux phrases courtes, 200 caractères au plus (monde « pierres ») ; au-delà, elle est coupée à la dernière fin de phrase ;
 - ta voix porte à environ N cases ;
 - les cases se notent comme C4 ;
 - réponds seulement par du JSON.
@@ -178,6 +179,7 @@ Règles importantes :
 Les petits modèles ont tendance à se répéter et à recopier la phrase de l'autre. Plusieurs garde-fous :
 - deux phrases sont jugées « presque identiques » au-delà de **72 %** de ressemblance. « J'ai de l'eau » et « je n'ai pas d'eau » ne sont pas confondues : les négations et les nombres comptent ;
 - une phrase répétée est quand même prononcée, mais elle ne réveille pas celui qui l'entend ;
+- une phrase qui reprend presque mot pour mot ce qu'un autre vient de dire est prononcée, mais l'habitant lit ensuite « ta phrase reprenait presque mot pour mot ce que … avait dit » (monde « pierres ») ;
 - après **3 redites sans réponse**, on le lui fait remarquer, et « TALK » disparaît des actions suggérées pendant **1 heure** de jeu (il peut encore parler, mais on ne l'y invite plus) ;
 - la consigne « répéter une phrase ne sert que si quelqu'un de nouveau peut l'entendre » figure dans les règles.
 

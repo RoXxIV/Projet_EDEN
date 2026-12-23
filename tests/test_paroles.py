@@ -1,0 +1,39 @@
+"""Paroles : avertissement de recopie et coupe propre des phrases trop longues."""
+from eden.actions import shorten
+from eden.engine import Engine, new_world
+from eden.prompt import system_prompt
+from eden.scenario import apply_map, preset, with_map
+
+NOE = "Lina, je suis de retour près de la maison. J'ai vu une plaque en M3, mais elle est vide."
+LINA = "Noé, je suis de retour près de la maison. J'ai vu une plaque en M3, mais elle est vide."
+
+
+def _eng(name):
+    return Engine(new_world(apply_map(with_map(preset(name))), 42))
+
+
+def test_recopier_une_phrase_entendue_est_signale_mais_prononce():
+    eng = _eng("pierres")
+    lina = eng.agent("A")
+    eng.convo_add(lina, "B", "voix 1, inconnue (vers le est)", NOE)
+    assert eng._check_repeat(lina, LINA) == LINA
+    assert any("reprenait presque mot pour mot ce que voix 1" in m for m in lina["inbox"])
+    assert eng._check_repeat(lina, "Je suis près du puits, à l'ouest. Que vois-tu de ton côté ?")
+    assert sum("mot pour mot" in m for m in lina["inbox"]) == 1
+
+
+def test_le_monde_eden_reste_inchange():
+    eng = _eng("eden")
+    lina = eng.agent("A")
+    eng.convo_add(lina, "B", "voix 1", NOE)
+    eng._check_repeat(lina, LINA)
+    assert not any("mot pour mot" in m for m in lina["inbox"])
+    assert "200 caractères" not in system_prompt(preset("eden"))
+    assert "200 caractères" in system_prompt(preset("pierres"))
+
+
+def test_une_phrase_trop_longue_est_coupee_proprement():
+    long = NOE + " As-tu découvert quelque chose près du puits ou près des plaques 1 et 3 ? Peux-tu me dire si ces zones sont sûres"
+    assert shorten(long, 200).endswith("plaques 1 et 3 ?")
+    cut = shorten("mot " * 80, 200)
+    assert len(cut) <= 200 and cut.endswith("mot…")

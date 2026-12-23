@@ -56,7 +56,9 @@ def system_prompt(sc: dict) -> str:
     if sc.get("arch_mode") != "plates":
         return SYSTEM_PROMPT  # scénario de référence V4 : inchangé
     # Bon sens physique : la voix a une portée (sans leur dire qui est où).
-    out = SYSTEM_PROMPT_PLATES
+    out = SYSTEM_PROMPT_PLATES.replace(
+        "\"say\" (phrase courte prononcée à voix haute",
+        "\"say\" (une ou deux phrases courtes, 200 caractères au plus, prononcées à voix haute")
     if sc.get("coords") == "lettres":
         out = out.replace('"x,y"', '"C4"').replace("Un déplacement d'une case",
                                                    "Une case se note lettre de colonne + numéro de ligne (ex. C4). "

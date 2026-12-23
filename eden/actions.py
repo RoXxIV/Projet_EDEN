@@ -170,8 +170,19 @@ def _clean_str(d: dict, key: str) -> str | None:
         return None
     lim = LIMITS.get(key)
     if lim and len(v) > lim:
-        v = v[:lim]
+        v = shorten(v, lim)
     return v
+
+
+def shorten(text: str, lim: int) -> str:
+    """Coupe un texte trop long sans le couper au milieu d'un mot : à la dernière fin de phrase
+    si elle garde au moins la moitié du texte, sinon au dernier mot entier, suivi de « … »."""
+    cut = text[:lim]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "), cut.rfind("."), cut.rfind("!"), cut.rfind("?"))
+    if end >= lim // 2:
+        return cut[:end + 1]
+    space = cut[:lim - 1].rfind(" ")
+    return (cut[:space] if space >= lim // 2 else cut[:lim - 1]).rstrip(" ,;:") + "…"
 
 
 def normalize(raw: dict, *, sub: bool = False) -> dict:
