@@ -70,6 +70,15 @@ createApp({
       if (!v) return;
       this.view = v;
       EdenRender.draw(this.$refs.cv.getContext('2d'), v);
+      this.fitMap();
+    },
+    // La carte tient dans la hauteur de la fenêtre (sans défilement) ; ce qui est en dessous peut défiler.
+    fitMap() {
+      const cv = this.$refs.cv;
+      if (!cv) return;
+      const top = cv.parentElement.getBoundingClientRect().top + window.scrollY;
+      const avail = Math.max(240, window.innerHeight - top - 14);
+      cv.style.width = 'min(100%, ' + Math.floor(avail * cv.width / cv.height) + 'px)';
     },
     clickMap(ev) {
       if (!this.view) return;
@@ -106,6 +115,8 @@ createApp({
     fmtDur(s) { if (s == null) return '—'; if (s < 60) return s.toFixed(0) + ' s'; if (s < 3600) return (s / 60).toFixed(1) + ' min'; return (s / 3600).toFixed(1) + ' h'; },
   },
   mounted() {
+    this.fitMap();
+    window.addEventListener('resize', () => this.fitMap());
     this.poll();
     setInterval(this.poll, 1000);
     // Actualisation de la vue : boucle à délai fixe, sans requêtes qui se chevauchent.

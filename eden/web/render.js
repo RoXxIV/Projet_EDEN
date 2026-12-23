@@ -204,6 +204,9 @@
 
   function draw(ctx, v) {
     const W = v.width, H = v.height;
+    // Le canevas prend la taille de la carte (les mondes peuvent avoir des cartes de tailles différentes).
+    const cw = 2 * M + W * T, ch = 2 * M + H * T;
+    if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) { ctx.canvas.width = cw; ctx.canvas.height = ch; }
     ctx.imageSmoothingEnabled = false;
     px(ctx, 0, 0, ctx.canvas.width, ctx.canvas.height, '#0b0f11');
     ctx.font = '9px Consolas'; ctx.fillStyle = '#6c7a75';
