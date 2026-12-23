@@ -12,7 +12,7 @@
   <header class="top">
     <div class="brand">EDEN <small>v{{ st.version }}</small></div>
     <template v-if="w">
-      <div class="pill">Monde n°{{ w.id }}<span v-if="w.parent"> · branche de {{ w.parent.world }}</span></div>
+      <div class="pill">Monde « {{ st.monde }} » · partie n°{{ w.id }}<span v-if="w.parent"> · branche de la partie {{ w.parent.world }}</span></div>
       <div class="clock">Jour {{ w.day }} · {{ w.time }}</div>
       <template v-if="w.daily_control">
         <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
@@ -66,7 +66,7 @@
         <div class="placeholder" v-if="!view">Cliquez sur « Générer la vue » pour figer le monde à cet instant.</div>
       </div>
       <div class="caption" v-if="view">
-        Vue figée au {{ view.clock }} (monde {{ view.world }})<span v-if="view.perspective"> — ce que perçoit {{ view.perspective.name }} :
+        Vue figée au {{ view.clock }} (partie {{ view.world }})<span v-if="view.perspective"> — ce que perçoit {{ view.perspective.name }} :
         zones sombres inconnues, voilées hors de vue</span>.
       </div>
       <div class="controls">
@@ -150,11 +150,11 @@
         <div class="tools chrono-tools">
           <button class="primary" @click="ctl('chronicle'); setTimeout(loadTab, 15000)" :disabled="st.demo">📜 Résumer la journée en cours</button>
           <span class="muted small" v-if="st.demo">Le chroniqueur utilise le modèle : indisponible en démo.</span>
-          <span class="muted small" v-else>Une chronique est écrite automatiquement à minuit et à la fin de chaque monde, par un chroniqueur hors jeu qui ne lit que le journal. Rien n'est renvoyé aux habitants.</span>
+          <span class="muted small" v-else>Une chronique est écrite automatiquement à minuit et à la fin de chaque partie, par un chroniqueur hors jeu qui ne lit que le journal. Rien n'est renvoyé aux habitants.</span>
         </div>
-        <p class="muted" v-if="!chronicles.length">Aucune chronique pour ce monde pour l'instant.</p>
+        <p class="muted" v-if="!chronicles.length">Aucune chronique pour cette partie pour l'instant.</p>
         <div class="chronicle" v-for="c in chronicles" :key="c.id">
-          <h4>Monde n°{{ c.world_id }} — {{ c.label }}</h4>
+          <h4>Partie n°{{ c.world_id }} — {{ c.label }}</h4>
           <p>{{ c.text }}</p>
         </div>
       </div>
@@ -230,20 +230,21 @@
 
       <div v-if="tab === 'mondes'">
         <table class="small worlds">
-          <tr><th>Monde</th><th>Graine</th><th>Statut</th><th>Jours</th><th>Résultat</th><th></th></tr>
+          <tr><th>Partie</th><th>Graine</th><th>Statut</th><th>Jours</th><th>Résultat</th><th></th></tr>
           <tr v-for="x in worlds" :key="x.id"><td>n°{{ x.id }}<span v-if="x.parent_id" class="muted"> (de {{ x.parent_id }})</span></td><td>{{ x.seed }}</td><td>{{ x.status }}</td><td>{{ x.day }}</td><td>{{ x.end_reason || '' }}</td>
             <td><a :href="'/api/export.jsonl?world=' + x.id">JSONL</a></td></tr>
         </table>
-        <h4>Instantanés du monde courant</h4>
-        <p class="muted small">Bifurquer crée une nouvelle branche à partir de l'instantané ; le monde actuel est conservé (suspendu) et n'est jamais modifié.</p>
+        <h4>Instantanés de la partie en cours</h4>
+        <p class="muted small">Bifurquer crée une nouvelle branche à partir de l'instantané ; la partie actuelle est conservée (suspendue) et n'est jamais modifiée.</p>
         <table class="small">
           <tr v-for="s in snapshots" :key="s.id"><td>#{{ s.id }}</td><td>jour {{ s.day }}, pas {{ s.step }}</td><td>{{ s.reason }}</td>
             <td><button @click="fork(s)">Bifurquer d'ici</button></td></tr>
         </table>
       </div>
 
-      <div v-if="tab === 'regles' && w && w.scenario === 'pierres'" class="rules small">
-        <h3>Rappel des règles (scénario « pierres »)</h3>
+      <div v-if="tab === 'regles' && w && w.modele === 'pierres'" class="rules small">
+        <h3>Rappel des règles (modèle « pierres »)</h3>
+        <p class="muted" v-if="w.scenario !== 'pierres'">Ce monde est construit sur ce modèle ; sa carte, ses objets et ses réglages peuvent différer (voir son monde.json).</p>
         <ul>
           <li>Monde de 21 × 15 cases coupé par un mur (colonne x = 10). À l'ouest : Lina, une maison, le <b>puits</b> (eau) et une <b>pioche</b>. À l'est : Noé, une maison, le <b>potager</b> (nourriture) et un <b>panier</b>. Noé n'a pas d'eau de son côté.</li>
           <li>Un pas = 5 minutes virtuelles. Toutes les 30 min : −1 satiété, −2 hydratation. Une portion rend 40 points. À 0 : mort. Sans eau on tient 25 h, sans nourriture 50 h.</li>
@@ -257,8 +258,9 @@
           <li>Vue et ouïe : 6 cases ; le son traverse le mur, pas la vue (sauf par l'arche ouverte).</li>
         </ul>
       </div>
-      <div v-if="tab === 'regles' && !(w && w.scenario === 'pierres')" class="rules small">
-        <h3>Rappel des règles (scénario « eden »)</h3>
+      <div v-if="tab === 'regles' && !(w && w.modele === 'pierres')" class="rules small">
+        <h3>Rappel des règles (modèle « eden »)</h3>
+        <p class="muted" v-if="w && w.scenario !== 'eden'">Ce monde est construit sur ce modèle ; sa carte, ses objets et ses réglages peuvent différer (voir son monde.json).</p>
         <ul>
           <li>Monde de 21 × 15 cases coupé par un mur (colonne x = 10). À l'ouest : Lina, une maison, le <b>puits</b> (eau) et une <b>pioche</b>. À l'est : Noé, une maison, le <b>potager</b> (nourriture) et un <b>panier</b>.</li>
           <li>Un pas = 5 minutes virtuelles. Toutes les 30 min : −1 satiété, −2 hydratation. Une portion rend 40 points. À 0 : mort. Sans eau on tient 25 h, sans nourriture 50 h.</li>
@@ -267,7 +269,7 @@
           <li>Au nord, une arche et quatre dalles : « Quatre vies. Deux générations. Une seule liberté. » Il faut quatre adultes, deux générations, chacune avec une femme et un homme, sur les quatre dalles au même pas.</li>
           <li>Famille : deux adultes non apparentés, côte à côte, proposent et acceptent librement. Naissance 2 jours plus tard (fille ou garçon à 50 %). L'enfant suit un parent jusqu'à 2 jours, puis devient autonome ; adulte à 5 jours.</li>
           <li>Les habitants voient à 6 cases (pas à travers le mur) et entendent dans le même rayon de 6 cases, même à travers le mur. Ils ne connaissent que ce qu'ils ont perçu.</li>
-          <li>Jamais de fin : quand l'arche s'ouvre, chacun choisit de partir ou de rester ; quand un monde disparaît, un nouveau commence automatiquement.</li>
+          <li>Jamais de fin : quand l'arche s'ouvre, chacun choisit de partir ou de rester ; quand une partie s'achève, une nouvelle commence automatiquement dans le même monde.</li>
         </ul>
       </div>
     </section>

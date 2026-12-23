@@ -62,7 +62,7 @@ def status_payload(runner) -> dict:
     state = runner.published()
     with runner.lock:
         st = dict(runner.status)
-    out = {"version": __version__, "status": st, "paused": runner.paused, "demo": runner.demo,
+    out = {"version": __version__, "monde": runner.world_name, "status": st, "paused": runner.paused, "demo": runner.demo,
            "model": runner.model_info, "speed": runner.real_minutes_per_day, "world": None}
     if not state:
         return out
@@ -103,7 +103,8 @@ def status_payload(runner) -> dict:
         "buttons": {o["id"]: bool(holders.get(o["id"])) for o in state["objects"].values() if o["kind"] == "button"},
         "slabs": {o["id"]: bool(holders.get(o["id"])) for o in state["objects"].values() if o["kind"] == "slab"},
         "arch_open": state["arch_open"], "ended": state["ended"], "outcome": state["outcome"],
-        "scenario": sc.get("name", "eden"), "daily_control": eng.rule("daily_control"),
+        "scenario": sc.get("name", "eden"), "modele": sc.get("modele") or sc.get("name", "eden"),
+        "daily_control": eng.rule("daily_control"),
         "gate_open": bool(state.get("gate_open")),
         "plates": {o["id"]: bool(o.get("pressed")) for o in state["objects"].values() if o["kind"] == "plate"},
         "resources": {o["id"]: bool(o.get("open", True)) for o in state["objects"].values() if o.get("plate")},
@@ -177,7 +178,7 @@ def make_handler(runner, web_dir: Path, save_cfg):
             p = u.path
             try:
                 if p == "/api/ping":
-                    return self._json({"app": "eden", "version": __version__})
+                    return self._json({"app": "eden", "version": __version__, "monde": runner.world_name})
                 if p == "/api/status":
                     return self._json(status_payload(runner))
                 if p == "/api/view":

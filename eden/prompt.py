@@ -276,7 +276,11 @@ def build_observation(eng: Engine, a: dict) -> str:
         ys = [y for _, y in wall_seen]
         opened = [f"{x},{y}" for x, y in wall_seen if eng.is_open(x, y)]
         cracked = [f"{x},{y}" for x, y in wall_seen if not eng.is_open(x, y) and s["wall"]["hits"].get(f"{x},{y}")]
-        txt = f"mur de pierre (colonne x={wall_seen[0][0]}, visible de y={min(ys)} à y={max(ys)}) : tu ne vois pas au-delà"
+        xs = {x for x, _ in wall_seen}
+        if len(xs) == 1:
+            txt = f"mur de pierre (colonne x={wall_seen[0][0]}, visible de y={min(ys)} à y={max(ys)}) : tu ne vois pas au-delà"
+        else:
+            txt = f"murs de pierre ({len(wall_seen)} cases visibles, voir # sur la carte) : tu ne vois pas au-delà"
         if cracked:
             txt += f" ; fissures en {', '.join(cracked)}"
         if opened:

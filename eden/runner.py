@@ -1,7 +1,7 @@
 """Boucle de vie du monde : tourne tant que l'exe tourne, reprend au dernier pas validé.
 
 Jamais de fin : quand un monde s'achève (défaite ou départ de tous), il est archivé
-et un nouveau monde démarre automatiquement avec la graine suivante.
+et une nouvelle partie démarre automatiquement dans le même monde, avec la graine suivante.
 """
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ class Runner(threading.Thread):
         self.last_calls: dict[str, dict] = {}
         self.controller = None
         self.model_info = "démo (contrôleur de test, sans IA)" if demo else cfg["ollama"]["model"]
+        self.world_name = scenario.get("name", "eden")
         sim = cfg["simulation"]
         self.real_minutes_per_day = float(sim.get("real_minutes_per_day", 0))
         self.pause_between_calls = sim.get("pause_between_calls_ms", 150) / 1000
@@ -102,12 +103,12 @@ class Runner(threading.Thread):
             # Le scénario configuré a changé : l'ancien monde est suspendu (conservé), un nouveau commence.
             self.store.add_snapshot(row["id"], state, "avant changement de scénario")
             self.store.set_world_status(row["id"], "suspendu")
-            self.log(f"Monde n°{row['id']} (scénario « {state['scenario'].get('name', 'eden')} ») suspendu : "
-                     f"le scénario configuré est désormais « {self.scenario.get('name')} ».")
+            self.log(f"Partie n°{row['id']} (scénario « {state['scenario'].get('name', 'eden')} ») suspendue : "
+                     f"le scénario de ce monde est désormais « {self.scenario.get('name')} ».")
             state = None
         if state:
             self.world_id = row["id"]
-            self.log(f"Reprise du monde n°{row['id']} au {clock.label(state['scenario'], state['step'])}.")
+            self.log(f"Reprise de la partie n°{row['id']} au {clock.label(state['scenario'], state['step'])}.")
         else:
             state = self._create_world()
         self._install(state)
@@ -119,7 +120,7 @@ class Runner(threading.Thread):
                          "ollama_options": {k: v for k, v in self.cfg["ollama"].items() if k not in ("host",)},
                          "seed": seed, "model_seed": None}
         wid = self.store.create_world(state, self.controller.name if self.controller else "?")
-        self.log(f"Nouveau monde n°{wid} (graine {seed}).")
+        self.log(f"Nouvelle partie n°{wid} (graine {seed}).")
         return state
 
     def _install(self, state: dict):
@@ -182,7 +183,7 @@ class Runner(threading.Thread):
                             f"{', mort·e' if not a['alive'] else ''}{', parti·e' if a['left'] else ''})"
                             for a in s["agents"].values())
             events = self.store.events_for_day(self.world_id, day)
-            r = summarize(self.controller.client, f"monde n°{self.world_id}, {label}", events, pop)
+            r = summarize(self.controller.client, f"partie n°{self.world_id}, {label}", events, pop)
             self.store.add_chronicle(self.world_id, day, label, r["text"], r["latency"])
             self.log(f"Chronique du {label} écrite ({r['latency']:.1f} s).")
         except Exception as e:  # la chronique ne doit jamais bloquer le monde
@@ -210,7 +211,7 @@ class Runner(threading.Thread):
         state["parent"] = {"world": meta["world_id"], "step": meta["step"], "snapshot": snapshot_id}
         state["ended"], state["outcome"], state["end_reason"] = False, None, None
         wid = self.store.create_world(state, self.controller.name, parent_id=meta["world_id"], parent_step=meta["step"])
-        self.log(f"Bifurcation : monde n°{wid} créé depuis l'instantané {snapshot_id} (monde {meta['world_id']}).")
+        self.log(f"Bifurcation : partie n°{wid} créée depuis l'instantané {snapshot_id} (partie {meta['world_id']}).")
         self._install(state)
 
     def _loop(self):
@@ -270,7 +271,7 @@ class Runner(threading.Thread):
                 self.blob = blob
             for e in events:
                 if e["type"] in ("naissance", "deces", "breche", "victoire", "fin", "jalon", "controle", "sortie"):
-                    self.log(f"[monde {self.world_id} · j{e['day']} {e['time']}] {e['text']}")
+                    self.log(f"[partie {self.world_id} · j{e['day']} {e['time']}] {e['text']}")
             if clock.minute_of_day(eng.sc, eng.step) == 0 and not eng.s["ended"]:
                 prev = clock.day(eng.sc, eng.step) - 1
                 self._chronicle(prev, f"jour {prev}")
@@ -286,14 +287,14 @@ class Runner(threading.Thread):
     def _after_end(self):
         s = self.engine.s
         self.store.set_world_status(self.world_id, "termine", s["outcome"], s["end_reason"])
-        self.log(f"Monde n°{self.world_id} terminé : {s['end_reason']}")
+        self.log(f"Partie n°{self.world_id} terminée : {s['end_reason']}")
         last_day = clock.day(s["scenario"], max(0, s["step"] - 1))
         if not self.store.chronicles_for(self.world_id, last_day):
             self._chronicle(last_day, f"jour {last_day} (fin du monde)")
         for remaining in range(int(self.restart_delay), 0, -1):
             if self.stop_flag.is_set():
                 return
-            self.set_status("fin", f"Monde n°{self.world_id} terminé — {s['end_reason']} "
-                                   f"Un nouveau monde commence dans {remaining} s.")
+            self.set_status("fin", f"Partie n°{self.world_id} terminée — {s['end_reason']} "
+                                   f"Une nouvelle partie commence dans {remaining} s.")
             self.stop_flag.wait(1)
         self._install(self._create_world())

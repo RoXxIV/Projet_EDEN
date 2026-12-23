@@ -15,7 +15,7 @@ createApp({
       events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
       tab: 'chronique', tabs: [
         { id: 'chronique', label: 'Chronique' }, { id: 'agent', label: 'Habitant' }, { id: 'genealogie', label: 'Généalogie' },
-        { id: 'stats', label: 'Statistiques' }, { id: 'mondes', label: 'Mondes et branches' },
+        { id: 'stats', label: 'Statistiques' }, { id: 'mondes', label: 'Parties et branches' },
         { id: 'regles', label: 'Règles' },
       ],
       genealogy: [], days: [], worlds: [], snapshots: [], chronicles: [],

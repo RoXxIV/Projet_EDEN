@@ -383,6 +383,9 @@ class Engine:
         return 0 <= x < self.sc["width"] and 0 <= y < self.sc["height"]
 
     def is_wall(self, x, y) -> bool:
+        carte = self.sc.get("carte")
+        if carte:
+            return 0 <= y < len(carte) and 0 <= x < len(carte[y]) and carte[y][x] in "#A"
         return x == self.sc["wall_x"]
 
     def is_arch(self, x, y) -> bool:
@@ -608,7 +611,7 @@ class Engine:
             return []
         mod = clock.minute_of_day(self.sc, self.step)
         if self.step == 0:
-            self.ev("monde", f"Le monde n°{self.s['world_id']} commence (graine {self.s['seed']}).")
+            self.ev("monde", f"La partie n°{self.s['world_id']} commence (graine {self.s['seed']}).")
         self._births()
         self._ages()
         if self.rule("daily_control") and mod == self._minutes("alarm_time"):
@@ -1797,7 +1800,7 @@ class Engine:
         self.s["ended"] = True
         self.s["outcome"] = outcome
         self.s["end_reason"] = reason
-        self.ev("fin", f"FIN DU MONDE n°{self.s['world_id']} — {reason}", outcome=outcome)
+        self.ev("fin", f"FIN DE LA PARTIE n°{self.s['world_id']} — {reason}", outcome=outcome)
 
 
 STONE_TEXT = ("Une grosse pierre ronde, très lourde. On peut la faire rouler avec soi (PICK_UP, aussi depuis "

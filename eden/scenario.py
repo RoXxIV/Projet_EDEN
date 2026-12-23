@@ -115,14 +115,89 @@ def deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
+class ScenarioError(ValueError):
+    """Monde mal décrit : message lisible pour la personne qui l'a écrit."""
+
+
+MAP_HELP = "« carte » : une ligne par rangée y ; « . » sol, « # » mur (cassable à la pioche), « A » arche (dans un mur)"
+
+
+def with_map(sc: dict) -> dict:
+    """Ajoute la « carte » en texte quand le scénario décrit encore le mur par sa colonne (wall_x)."""
+    sc = copy.deepcopy(sc)
+    if not sc.get("carte"):
+        ax, ay = sc["arch"]
+        rows = []
+        for y in range(sc["height"]):
+            rows.append("".join("A" if (x, y) == (ax, ay) else "#" if x == sc["wall_x"] else "."
+                                for x in range(sc["width"])))
+        sc["carte"] = rows
+    # Ordre lisible pour la personne qui édite : description et carte en tête.
+    head = {k: sc.pop(k) for k in ("name", "modele", "description", "carte") if k in sc}
+    return {**head, **sc}
+
+
+def apply_map(sc: dict) -> dict:
+    """Déduit dimensions et arche de la « carte » et vérifie la cohérence du monde. Lève ScenarioError."""
+    rows = sc.get("carte")
+    if rows:
+        if not isinstance(rows, list) or not all(isinstance(r, str) for r in rows):
+            raise ScenarioError(MAP_HELP)
+        width = len(rows[0])
+        if any(len(r) != width for r in rows):
+            raise ScenarioError("toutes les lignes de la « carte » doivent avoir la même longueur")
+        bad = {ch for r in rows for ch in r} - set(".#A")
+        if bad:
+            raise ScenarioError(f"caractère(s) inconnu(s) dans la carte : {''.join(sorted(bad))} ({MAP_HELP})")
+        arches = [(x, y) for y, r in enumerate(rows) for x, ch in enumerate(r) if ch == "A"]
+        if len(arches) > 1:
+            raise ScenarioError("une seule arche « A » par carte")
+        sc["width"], sc["height"] = width, len(rows)
+        if arches:
+            sc["arch"] = list(arches[0])
+            for o in sc["objects"]:
+                if o["kind"] == "arch":
+                    o["pos"] = list(arches[0])
+
+    def wall(x, y):
+        return rows[y][x] in "#A" if rows else x == sc["wall_x"]
+
+    def check(what, pos, on_wall_ok=False):
+        x, y = pos
+        if not (0 <= x < sc["width"] and 0 <= y < sc["height"]):
+            raise ScenarioError(f"{what} en {x},{y} est hors de la carte ({sc['width']} × {sc['height']})")
+        if wall(x, y) and not on_wall_ok:
+            raise ScenarioError(f"{what} en {x},{y} est dans un mur")
+
+    ids = set()
+    for o in sc["objects"]:
+        check(f"l'objet « {o['id']} »", o["pos"], on_wall_ok=o["kind"] == "arch")
+        ids.add(o["id"])
+    for o in sc["objects"]:
+        for ref in ([o["plate"]] if o.get("plate") else []) + list(o.get("plates", [])):
+            if ref not in ids:
+                raise ScenarioError(f"« {o['id']} » dépend de « {ref} », qui n'existe pas")
+    for f in sc["founders"]:
+        check(f"l'habitant « {f['name']} »", f["pos"])
+    for s in sc.get("stones", []):
+        check("une pierre", s)
+    return sc
+
+
 def load_scenario(path: Path | None) -> dict:
     """Charge le scénario ; crée le fichier d'exemple (préréglage du même nom) s'il n'existe pas."""
     if path is None:
         return copy.deepcopy(DEFAULT_SCENARIO)
-    base = preset(path.stem)
     if not path.exists():
+        base = preset(path.stem)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(base, ensure_ascii=False, indent=2), encoding="utf-8")
         return base
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return deep_merge(base, data)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ScenarioError(f"{path.name} n'est pas un JSON valide (ligne {e.lineno}) : {e.msg}") from None
+    # Un monde part de son modèle (« modele ») ; ses propres valeurs priment.
+    model = data.get("modele") or (data.get("name") if data.get("name") in PRESETS else path.stem)
+    base = preset(model)
+    return apply_map(deep_merge(base, data))
