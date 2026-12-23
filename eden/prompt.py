@@ -190,26 +190,46 @@ def control_lines(eng: Engine, a: dict) -> list[str]:
     return lines
 
 
+def _same_words(t1: str, t2: str) -> bool:
+    """Égalité exacte, aux majuscules, espaces et ponctuation près (« oui » répété reste « oui »)."""
+    k = lambda s: " ".join(re.sub(r"[^\w']+", " ", s.lower()).split())
+    return k(t1) == k(t2)
+
+
 def conversation_lines(a: dict, limit: int = 8, step: int | None = None) -> list[str]:
-    """Conversation récente vue par l'habitant, redites regroupées."""
+    """Conversation récente vue par l'habitant : une série contiguë de la même phrase n'est citée qu'une fois,
+    même quand les voix alternent (A, B, A, B…). Les entrées brutes de « convo » ne sont jamais modifiées."""
     groups: list[dict] = []
     for c in a.get("convo") or []:
         g = groups[-1] if groups else None
-        if g and g["who"] == c["who"] and similar(g["text"], c["text"]):
-            g["n"] += 1
-            g["t2"] = c["t"]
-            g["new"] = g["new"] or (c.get("line") in a["inbox"])
+        new = c.get("line") in a["inbox"] if c.get("line") else False
+        same_speaker = g and set(g["counts"]) == {c["who"]} and similar(g["text"], c["text"])
+        if g and (same_speaker or _same_words(g["text"], c["text"])):
+            g["counts"][c["who"]] = g["counts"].get(c["who"], 0) + 1
+            g["labels"][c["who"]] = c["label"]
+            g["t2"], g["text"], g["last"] = c["t"], c["text"], c["who"]
+            g["new"] = g["new"] or new
             continue
-        groups.append({"who": c["who"], "label": c["label"], "text": c["text"], "t": c["t"], "t2": c["t"], "n": 1,
-                       "new": c.get("line") in a["inbox"] if c.get("line") else False})
+        groups.append({"counts": {c["who"]: 1}, "labels": {c["who"]: c["label"]}, "text": c["text"],
+                       "t": c["t"], "t2": c["t"], "last": c["who"], "new": new})
     out = []
     for g in groups[-limit:]:
-        when = g["t"] if g["n"] == 1 else f"{g['t']}–{g['t2']}"
-        rep = f" (presque la même phrase ×{g['n']})" if g["n"] > 1 else ""
-        out.append(f"- [{when}] {g['label']} : « {g['text']} »{rep}{' ← nouveau' if g['new'] else ''}")
+        when = g["t"] if g["t"] == g["t2"] else f"{g['t']}–{g['t2']}"
+        if len(g["counts"]) == 1:
+            (who, n), = g["counts"].items()
+            rep = f" (presque la même phrase ×{n})" if n > 1 else ""
+            out.append(f"- [{when}] {g['labels'][who]} : « {g['text']} »{rep}{' ← nouveau' if g['new'] else ''}")
+        else:
+            who_txt = ", ".join(f"{g['labels'][w]} ×{n}" for w, n in g["counts"].items())
+            out.append(f"- [{when}] {who_txt} : « {g['text']} » (la même phrase, de part et d'autre ; "
+                       f"dernière fois : {g['labels'][g['last']]}){' ← nouveau' if g['new'] else ''}")
     convo = a.get("convo") or []
     if convo and convo[-1]["self"] and step is not None and step - convo[-1]["step"] >= 3:
         out.append(f"- (aucune réponse entendue depuis {convo[-1]['t']})")
+    note = a.get("copy_note")
+    if note:
+        fois = "1 fois" if note["n"] == 1 else f"{note['n']} fois"
+        out.append(f"- (tes phrases reprenaient presque mot pour mot celles de {note['label']} : {fois} depuis {note['since']})")
     return out
 
 

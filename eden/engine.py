@@ -902,9 +902,14 @@ class Engine:
         if self.sc.get("arch_mode") == "plates":
             heard = next((c for c in reversed(convo[-8:]) if not c["self"] and similar(say, c["text"])), None)
             if heard:
-                self.tell(a, f"Ta phrase « {say} » reprenait presque mot pour mot ce que {heard['label']} "
-                             f"avait dit à {heard['t']}.")
+                # Un seul compteur, affiché dans CONVERSATION RÉCENTE, sans recopier la phrase une fois de plus :
+                # chaque citation supplémentaire sous ses yeux nourrissait l'écho.
+                note = a.get("copy_note") or {"n": 0, "since": self.hhmm()}
+                note.update(n=note["n"] + 1, who=heard["who"], label=heard["label"])
+                a["copy_note"] = note
                 self.ev("recopie", f"{a['name']} reprend presque mot pour mot une phrase entendue.", a["id"], say=say)
+            else:
+                a.pop("copy_note", None)
         own = [c for c in convo if c["self"]]
         same = 0
         for c in reversed(own):

@@ -1,7 +1,7 @@
 """Paroles : avertissement de recopie et coupe propre des phrases trop longues."""
 from eden.actions import shorten
 from eden.engine import Engine, new_world
-from eden.prompt import system_prompt
+from eden.prompt import build_observation, conversation_lines, system_prompt
 from eden.scenario import apply_map, preset, with_map
 
 NOE = "Lina, je suis de retour près de la maison. J'ai vu une plaque en M3, mais elle est vide."
@@ -17,9 +17,10 @@ def test_recopier_une_phrase_entendue_est_signale_mais_prononce():
     lina = eng.agent("A")
     eng.convo_add(lina, "B", "voix 1, inconnue (vers l'est)", NOE)
     assert eng._check_repeat(lina, LINA) == LINA
-    assert any("reprenait presque mot pour mot ce que voix 1" in m for m in lina["inbox"])
+    assert lina["copy_note"]["n"] == 1 and not any(LINA in m for m in lina["inbox"])   # signalé sans citer
+    assert any("reprenaient presque mot pour mot celles de voix 1" in l for l in conversation_lines(lina, step=eng.step))
     assert eng._check_repeat(lina, "Je suis près du puits, à l'ouest. Que vois-tu de ton côté ?")
-    assert sum("mot pour mot" in m for m in lina["inbox"]) == 1
+    assert "copy_note" not in lina                                                   # une vraie phrase efface le compteur
 
 
 def test_le_monde_eden_reste_inchange():
@@ -27,7 +28,7 @@ def test_le_monde_eden_reste_inchange():
     lina = eng.agent("A")
     eng.convo_add(lina, "B", "voix 1", NOE)
     eng._check_repeat(lina, LINA)
-    assert not any("mot pour mot" in m for m in lina["inbox"])
+    assert "copy_note" not in lina
     assert "200 caractères" not in system_prompt(preset("eden"))
     assert "200 caractères" in system_prompt(preset("pierres"))
 
@@ -54,3 +55,26 @@ def test_les_reglages_d_echantillonnage_sont_transmis_a_ollama():
     c = OllamaClient({**DEFAULT_CONFIG["ollama"], "top_p": 0.8, "min_p": 0, "presence_penalty": 1.5})
     assert c.options["top_p"] == 0.8 and c.options["min_p"] == 0 and c.options["presence_penalty"] == 1.5
     assert "top_k" not in OllamaClient(dict(DEFAULT_CONFIG["ollama"])).options   # absent : valeur du modèle
+
+
+def test_un_echo_alterne_n_est_cite_qu_une_fois_dans_la_fiche():
+    """Sonde de l'audit externe : dix émissions identiques, une seule citation."""
+    phrase = "Bonjour, est-ce que quelqu'un est là ?"
+    e = Engine(new_world(preset("pierres"), 42))
+    for step in range(13):
+        pending = e.begin_step()
+        for aid in pending:
+            if step >= 1:
+                assert build_observation(e, e.agent(aid)).count(phrase) == 1
+        e.apply_step({aid: {"decision": {"action": "TALK", "say": phrase, "pensee": "test"}} for aid in pending})
+    assert sum(1 for c in e.agent("A")["convo"]) >= 10                    # le brut reste complet
+
+
+def test_le_regroupement_garde_les_changements_de_sens():
+    lina = {"inbox": [], "convo": []}
+    for n, (who, txt) in enumerate([("A", "J'ai de l'eau."), ("B", "Je n'ai pas d'eau."), ("A", "Viens à 17 h."),
+                                    ("B", "Viens à 18 h."), ("A", "Va au puits."), ("B", "Va au potager.")]):
+        lina["convo"].append({"step": n, "t": f"08:{n:02d}", "who": who, "label": "Toi" if who == "A" else "voix 1",
+                              "text": txt, "self": who == "A", "line": None})
+    lines = conversation_lines(lina, limit=10)
+    assert len(lines) == 6
