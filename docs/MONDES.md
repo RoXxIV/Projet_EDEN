@@ -7,76 +7,161 @@ eden_data/
   config.json              réglages communs à tous les mondes
   mondes/
     pierres/
-      monde.json           carte, objets, habitants et règles
-      reglages.json        réglages propres à ce monde (facultatif)
+      monde.jsonc          le monde : carte, légende, mécanismes, habitants, règles (à modifier à la main)
+      reglages.json        réglages propres à ce monde : modèle d'IA, rythme… (facultatif)
       eden.db, eden.log    ses parties, instantanés et journaux
     eden/
+      monde.json           ancien format (référence V4, figée)
       ...
 ```
 
-Un **monde** est une définition : une carte et des règles. Il vit une suite de **parties**. Quand une partie s'achève, par exemple quand il reste moins de deux habitants, la suivante démarre dans le même monde avec une nouvelle graine. L'onglet « Parties et branches » de l'interface liste les parties du monde chargé.
+Un **monde** est une définition : une carte et des règles. Il vit une suite de **parties**. Quand une partie s'achève (moins de deux habitants), la suivante démarre dans le même monde avec une nouvelle graine.
+
+**Une modification du fichier s'applique à la prochaine partie.** Une partie en cours garde les règles avec lesquelles elle a commencé : pour repartir tout de suite, supprimez `eden.db` (et `eden.db-wal`, `eden.db-shm`, `eden.log`) dans le dossier du monde, EDEN fermé.
 
 ## Créer un monde
 
 Dans le menu de lancement, choisissez « Créer un nouveau monde », donnez un nom (lettres, chiffres, `-` et `_`) puis un point de départ :
 
-- **un modèle** : `pierres` (plaques, pierres et arche-grille) ou `eden` (boutons de 18 h, dalles, sortie) ;
-- **la copie d'un monde existant** : ses `monde.json` et `reglages.json` sont copiés, pas ses parties.
+- **un modèle** : `pierres` (nouveau format) ou `eden` (ancien format, référence V4) ;
+- **la copie d'un monde existant** : son fichier de monde et `reglages.json` sont copiés, pas ses parties.
 
-Vous pouvez lancer le monde aussitôt, ou d'abord modifier ses fichiers puis relancer EDEN. Pour lancer un monde sans passer par le menu : `EDEN.exe --monde nom_du_monde`.
+Pour lancer un monde sans passer par le menu : `EDEN.exe --monde nom_du_monde`.
 
-## `monde.json`
+## `monde.jsonc` : le format
 
-Le fichier commence par les champs que l'on modifie le plus :
+C'est du JSON **avec commentaires** (`// …` ou `/* … */`) ; une virgule en trop avant `}` ou `]` est tolérée. VS Code le colore correctement grâce à l'extension `.jsonc`. Le modèle complet et commenté est [eden/modeles/pierres.jsonc](../eden/modeles/pierres.jsonc).
 
-```json
-{
-  "name": "mon_monde",
-  "modele": "pierres",
-  "description": "Texte affiché dans le menu",
-  "carte": [
-    "..........A..........",
-    "..........#..........",
-    "..........#..........",
-    ...
-  ],
-  ...
+**Tout ce qui n'est pas écrit garde sa valeur par défaut** (colonne « Défaut » ci-dessous). Une clé mal orthographiée n'est pas ignorée : EDEN la signale et liste les clés possibles.
+
+### Positions
+
+Toutes les positions s'écrivent comme sur la carte de l'interface et comme les habitants les lisent : **lettre de colonne + numéro de ligne**, par exemple `"C4"`. La colonne A est à gauche, la ligne 1 en haut.
+
+### Identité
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `nom` | nom du dossier | nom affiché |
+| `description` | — | texte du menu de lancement |
+
+### `carte` et `legende`
+
+La carte se **dessine** : une chaîne par ligne, toutes de la même longueur ; sa taille donne celle du monde. Chaque caractère est un symbole que la `legende` explique. `.` (sol), `#` (mur) et `A` (arche) sont connus d'office ; les autres symboles sont libres.
+
+```jsonc
+"carte": [
+  "..........A..........",
+  "....P.....#.....J....",
+  "...M......#......N..."
+],
+"legende": {
+  "P": "puits",
+  "J": "potager",
+  "M": { "type": "maison", "nom": "maison ouest" },
+  "X": { "type": "plaque", "pierre": true }
 }
 ```
 
-- **`modele`** : le préréglage de base. Tout champ absent du fichier prend la valeur de ce modèle.
-- **`carte`** : une ligne par rangée y, de haut en bas ; chaque caractère est une case x, de gauche à droite. Toutes les lignes ont la même longueur. La taille du monde se déduit de la carte.
-  - `.` : sol ;
-  - `#` : mur. Il bloque le passage et la vue, mais pas le son. Quatre coups de pioche sur une même case l'ouvrent ;
-  - `A` : l'arche. Une seule par carte, toujours dans un mur. Sa position remplace celle de l'objet `arche`.
-- **`objects`** : les objets, chacun avec `id`, `kind`, `name` et `pos` ([x, y]). Les types sont `house`, `well` (puits), `garden` (potager), `plate` (plaque), `button`, `slab` (dalle), `library` (boîte à livres) et `arch`.
-  - `"plate": "plaque_1"` sur un puits ou un potager : la ressource n'est ouverte que si cette plaque est chargée.
-  - `"plates": ["plaque_2", "plaque_3"]` sur l'arche (modèle `pierres`) : la grille se lève quand toutes ces plaques sont chargées.
-  - Un objet ne peut pas être posé dans un mur, sauf l'arche.
-- **`stones`** : les positions des pierres au départ.
-- **`founders`** : les habitants de départ, avec leur nom, leur sexe, leur position, leur inventaire (`pickaxe`, `basket`, `water`, `food`) et leurs traits de caractère (`curiosite`, `prudence`, `sociabilite`, de 0 à 1).
-- **Règles optionnelles** :
+Une entrée de légende est soit un **type**, soit `{ "type": …, "nom": …, "pierre": true }`.
 
-  | Champ | Effet |
-  |---|---|
-  | `daily_control` | contrôle quotidien des boutons à 18 h |
-  | `arch_mode` | `"slabs"` (dalles et sortie) ou `"plates"` (grille entre les rives) |
-  | `hints` | `"neutral"` ou `"guided"` (actions pré-remplies) |
-  | `plates_weight_people` | une personne debout charge une plaque |
-  | `stone_steps_per_cell` | lenteur d'une pierre roulée |
-  | `speech_wake_gap_steps` | délai minimal entre deux réveils par la même voix |
-  | `last_warning_minutes` | dernier réveil avant l'épuisement |
+| Type | Effet |
+|---|---|
+| `sol` | case praticable |
+| `mur` | bloque le passage et la vue, pas le son ; cassable à la pioche (voir `regles.mur`) |
+| `arche` | une seule par carte, dans un mur ; s'ouvre selon son mécanisme |
+| `maison` | maison d'un habitant (on peut s'y tenir) |
+| `puits` | source d'eau ; on puise depuis les 4 cases voisines |
+| `potager` | source de nourriture ; même principe |
+| `boite_a_livres` | les habitants peuvent y écrire et y lire des textes ; vide au départ |
+| `plaque` | s'enfonce sous une pierre (ou une personne, voir `regles`) ; `"pierre": true` en pose une dessus au départ |
+| `pierre` | une pierre posée au sol, sans plaque |
 
-- **Besoins et biologie** : `hydration_loss`, `satiety_loss`, `decay_every_minutes`, `portion_gain`, `vision_radius`, `hearing_radius`, `hits_to_open`, `gestation_days`, `adult_days`…
-- **Notation des cases** : `coords` = `"lettres"` (les habitants lisent et écrivent les cases comme C4 : colonne en lettre, ligne à partir de 1) ou `"xy"` (ancienne notation 10,0).
+### `noms`
 
-Si le fichier est mal formé, EDEN l'indique au lancement avec un message précis (ligne de carte trop courte, objet dans un mur, plaque inexistante…) et vous laisse choisir un autre monde.
+Noms donnés à des cases précises : `"noms": { "G5": "boîte à livres ouest" }`. Sans cela, les objets du même type sont numérotés dans l'ordre de lecture (« plaque 1 », « plaque 2 »…). Les habitants voient ces noms.
 
-**Les modifications s'appliquent à la prochaine partie.** Une partie en cours garde les règles avec lesquelles elle a commencé.
+### `mecanismes`
+
+Qui commande quoi. On désigne les objets par leur case.
+
+| Forme | Sens |
+|---|---|
+| `{ "objet": "E6", "marche_si": ["G7"] }` | le puits ou potager en E6 ne fonctionne que si la plaque G7 est enfoncée (une seule plaque par ressource pour l'instant) |
+| `{ "objet": "K1", "s_ouvre_si": ["I3", "M3"] }` | la grille de l'arche se lève quand toutes ces plaques sont enfoncées en même temps |
+
+Une ressource sans mécanisme fonctionne toujours. L'arche doit avoir un mécanisme.
+
+### `habitants`
+
+Les habitants de départ (au moins un).
+
+| Clé | Rôle |
+|---|---|
+| `nom` | prénom |
+| `sexe` | `"F"` ou `"M"` |
+| `depart` | case de départ (sol ou maison) |
+| `maison` | case de sa maison (facultatif) |
+| `objets` | parmi `pioche` (casse le mur), `panier` (porte plus), `eau`, `nourriture` |
+| `caractere` | `curiosite`, `prudence`, `sociabilite`, de 0 à 1 (défaut 0,5) |
+
+### `temps`
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `debut` | `"08:00"` | heure du réveil au jour 1 |
+| `minutes_par_pas` | 5 | durée d'une action simple ou d'une case de marche |
+
+### `corps`
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `jauge_max` | 100 | maximum de la soif et de la faim |
+| `toutes_les_minutes` | 30 | rythme auquel elles progressent |
+| `soif_perte` | 2 | points perdus à chaque fois (2 → 25 h sans boire) |
+| `faim_perte` | 1 | idem (1 → 50 h sans manger) |
+| `portion_rend` | 40 | points rendus par une gorgée ou une portion |
+| `portions_portables` | 4 | portions portées sur soi |
+| `bonus_panier` | 4 | portions en plus avec un panier |
+
+### `sens`
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `vue` | 6 | en cases ; ne traverse pas les murs |
+| `ouie` | 20 | en cases ; traverse les murs. Les habitants savent que leur voix porte à environ cette distance |
+
+### `regles`
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `mur.cassable` | `true` | `false` : aucun mur ne cède |
+| `mur.coups` | 4 | coups de pioche sur la même case pour ouvrir un passage |
+| `pierres.pas_par_case` | 2 | lenteur d'une pierre roulée (2 pas = 10 min par case) |
+| `plaque_enfoncee_par_une_personne` | `true` | une personne debout enfonce une plaque |
+| `famille.gestation_jours` | 2 | délai entre l'accord et la naissance |
+| `famille.autonomie_jours` | 2 | âge où l'enfant cesse de suivre un parent |
+| `famille.adulte_jours` | 5 | âge adulte |
+| `famille.population_max` | 12 | plafond de population |
+| `aide_aux_habitants` | `"neutre"` | `"neutre"` : verbes seuls ; `"guidee"` : actions pré-remplies sur les objets proches |
+
+### `prenoms`
+
+`"prenoms": { "filles": […], "garcons": […] }` : prénoms donnés aux enfants, dans l'ordre.
+
+## Messages d'erreur
+
+Si le fichier est mal formé, EDEN l'indique au lancement et vous ramène au menu. Exemples :
+
+- `monde.jsonc, ligne 12 : ce n'est pas du JSON valide (Expecting ',' delimiter)` ;
+- `« carte », ligne 4 : 22 caractères au lieu de 21` ;
+- `« carte » : symbole(s) sans légende : Z` ;
+- `« mecanismes », n° 1, marche_si : A1 n'est pas une plaque` ;
+- `« sens » : clé(s) inconnue(s) ouïe. Clés possibles : ouie, vue`.
 
 ## `reglages.json`
 
-Mêmes sections que `eden_data/config.json` (`ollama`, `simulation`, `server`). Seules les valeurs écrites ici priment, pour ce monde uniquement. Par exemple, un monde plus rapide avec un autre modèle :
+Mêmes sections que `eden_data/config.json` (`ollama`, `simulation`, `server`). Seules les valeurs écrites ici priment, pour ce monde uniquement :
 
 ```json
 {
@@ -87,6 +172,6 @@ Mêmes sections que `eden_data/config.json` (`ollama`, `simulation`, `server`). 
 
 Le rythme choisi dans l'interface est enregistré ici. Pour faire tourner deux mondes en même temps, donnez à l'un un autre port : `"server": { "port": 8775 }`.
 
-## Reprise des anciennes données
+## Le monde « eden » (ancien format)
 
-Au premier lancement de cette version, EDEN crée les mondes `pierres` et `eden`. L'ancienne base `eden_data/eden.db` est copiée dans le monde dont relevait sa dernière partie, et l'original n'est pas supprimé. Les anciens fichiers `eden_data/scenarios/*.json` servent de point de départ aux `monde.json`.
+Le monde `eden` reste dans l'ancien format `monde.json` (clés internes en anglais : `objects`, `founders`, `daily_control`…), comme référence figée de la V4 : boutons à tenir à 18 h, dalles et sortie par l'arche. Ces mécanismes n'existent pas dans le nouveau format.

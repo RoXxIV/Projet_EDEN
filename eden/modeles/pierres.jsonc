@@ -1,0 +1,110 @@
+// Monde « pierres » — fichier à modifier à la main (les commentaires « // » sont autorisés).
+// Tout ce qui n'est pas écrit garde sa valeur par défaut. Référence complète : docs/MONDES.md.
+// Après une modification, relance EDEN : en cas d'erreur, un message dit quoi corriger.
+{
+  // ───────────── Identité ─────────────
+  "nom": "pierres",
+  "description": "Plaques, pierres et arche-grille. Chaque côté n'a qu'une ressource.",
+
+  // ───────────── Carte ─────────────
+  // Une ligne par rangée : la 1re ligne est la rangée 1, les colonnes sont A, B, C… de gauche à droite.
+  // Chaque symbole est expliqué dans « legende ».
+  "carte": [
+    "..........A..........",   //  1   arche en K1
+    "..........#..........",   //  2
+    "........x.#.x........",   //  3   plaques de l'arche en I3 et M3
+    "..........#..........",   //  4
+    "......L...#...L......",   //  5   boîtes à livres en G5 et O5
+    "....P.....#.....J....",   //  6   puits en E6, potager en Q6
+    "......X...#...X......",   //  7   plaques avec une pierre en G7 et O7
+    "...M......#......N...",   //  8   maisons en D8 et R8
+    "..........#..........",   //  9
+    "..........#..........",   // 10
+    "..........#..........",   // 11
+    "..........#..........",   // 12
+    "..........#..........",   // 13
+    "..........#..........",   // 14
+    "..........#.........."    // 15
+  ],                           //  ABCDEFGHIJKLMNOPQRSTU
+
+  // Ce que veut dire chaque symbole (« . » sol, « # » mur et « A » arche sont déjà connus).
+  // Types : sol, mur, arche, maison, puits, potager, boite_a_livres, plaque, pierre.
+  "legende": {
+    "M": { "type": "maison", "nom": "maison ouest" },
+    "N": { "type": "maison", "nom": "maison est" },
+    "P": "puits",
+    "J": "potager",
+    "L": "boite_a_livres",
+    "x": "plaque",
+    "X": { "type": "plaque", "pierre": true }      // une plaque avec une pierre posée dessus
+  },
+
+  // Noms donnés à des cases précises (sinon : « plaque 1 », « plaque 2 »… dans l'ordre de lecture).
+  "noms": {
+    "G5": "boîte à livres ouest",
+    "O5": "boîte à livres est"
+  },
+
+  // ───────────── Mécanismes : qui commande quoi ─────────────
+  // Les plaques sont désignées par leur case, lisible sur la carte.
+  "mecanismes": [
+    { "objet": "E6", "marche_si": ["G7"] },          // le puits ne donne de l'eau que si la plaque G7 est enfoncée
+    { "objet": "Q6", "marche_si": ["O7"] },          // le potager : plaque O7
+    { "objet": "K1", "s_ouvre_si": ["I3", "M3"] }    // la grille de l'arche : les deux plaques en même temps
+  ],
+
+  // ───────────── Habitants de départ ─────────────
+  // objets possibles : pioche (casse le mur), panier (porte plus), eau, nourriture.
+  "habitants": [
+    {
+      "nom": "Lina", "sexe": "F",
+      "depart": "D8", "maison": "D8",
+      "objets": ["pioche"],
+      "caractere": { "curiosite": 0.7, "prudence": 0.4, "sociabilite": 0.6 }   // de 0 à 1
+    },
+    {
+      "nom": "Noé", "sexe": "M",
+      "depart": "R8", "maison": "R8",
+      "objets": ["panier"],
+      "caractere": { "curiosite": 0.5, "prudence": 0.6, "sociabilite": 0.7 }
+    }
+  ],
+
+  // ───────────── Temps ─────────────
+  "temps": {
+    "debut": "08:00",          // heure du réveil au jour 1
+    "minutes_par_pas": 5       // durée d'une action simple ou d'une case de marche
+  },
+
+  // ───────────── Corps ─────────────
+  "corps": {
+    "jauge_max": 100,
+    "toutes_les_minutes": 30,  // rythme auquel la soif et la faim progressent
+    "soif_perte": 2,           // 100 / 2 × 30 min → 25 h sans boire
+    "faim_perte": 1,           // 100 / 1 × 30 min → 50 h sans manger
+    "portion_rend": 40,        // une gorgée ou une portion de nourriture
+    "portions_portables": 4,   // ce qu'on porte sur soi
+    "bonus_panier": 4          // en plus avec un panier
+  },
+
+  // ───────────── Sens ─────────────
+  "sens": {
+    "vue": 6,                  // en cases, ne traverse pas les murs
+    "ouie": 20                 // en cases, traverse les murs
+  },
+
+  // ───────────── Règles ─────────────
+  "regles": {
+    "mur": { "cassable": true, "coups": 4 },             // coups de pioche sur la même case
+    "pierres": { "pas_par_case": 2 },                    // rouler une pierre ralentit (2 pas = 10 min par case)
+    "plaque_enfoncee_par_une_personne": true,
+    "famille": { "gestation_jours": 2, "autonomie_jours": 2, "adulte_jours": 5, "population_max": 12 },
+    "aide_aux_habitants": "neutre"                       // "neutre" ou "guidee" (actions suggérées sur les objets)
+  },
+
+  // ───────────── Prénoms des enfants ─────────────
+  "prenoms": {
+    "filles": ["Iris", "Maya", "Rose", "Alba", "Nina", "Léa", "Zoé", "Clara", "Jade", "Elsa", "Mila", "Sara"],
+    "garcons": ["Hugo", "Elio", "Nils", "Tom", "Léo", "Sacha", "Axel", "Jules", "Malo", "Timo", "Gabin", "Oscar"]
+  }
+}

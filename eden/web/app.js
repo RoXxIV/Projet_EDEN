@@ -10,7 +10,7 @@ const MINOR = new Set(['collecte', 'consommation', 'soin', 'impact', 'objet']);
 createApp({
   data() {
     return {
-      st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView') ?? 1000),
+      st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView')) || 1000,
       showThoughts: localStorage.getItem('eden.showThoughts') !== '0', showRules: false,
       selected: null, agent: null,
       events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
@@ -27,6 +27,14 @@ createApp({
     showThoughts(v) { localStorage.setItem('eden.showThoughts', v ? '1' : '0'); this.redraw(); },
   },
   computed: {
+    mapRows() {
+      const v = this.view; if (!v) return [];
+      return Array.from({ length: v.height }, (_, y) => v.coords === 'lettres' ? y + 1 : y);
+    },
+    mapCols() {
+      const v = this.view; if (!v) return [];
+      return Array.from({ length: v.width }, (_, x) => v.coords === 'lettres' ? EdenRender.colName(x) : x);
+    },
     w() { return this.st.world; },
     stateLabel() { const s = this.st.status; return s ? (STATE_LABELS[s.state] || s.state) : '…'; },
     livingAgents() { return this.w ? this.w.agents.filter(a => a.alive && !a.left) : []; },
@@ -81,11 +89,12 @@ createApp({
     },
     // La carte tient dans la hauteur de la fenêtre (sans défilement) ; ce qui est en dessous peut défiler.
     fitMap() {
-      const cv = this.$refs.cv;
-      if (!cv) return;
-      const top = cv.parentElement.getBoundingClientRect().top + window.scrollY;
-      const avail = Math.max(240, window.innerHeight - top - 14);
-      cv.style.width = 'min(100%, ' + Math.floor(avail * cv.width / cv.height) + 'px)';
+      const cv = this.$refs.cv, frame = this.$refs.frame;
+      if (!cv || !frame) return;
+      const top = frame.getBoundingClientRect().top + window.scrollY;
+      const availH = Math.max(220, window.innerHeight - top - 14 - 20);   // 20 px : lettres des colonnes
+      const availW = Math.max(220, frame.parentElement.clientWidth - 24 - 26); // 26 px : numéros des lignes
+      cv.style.width = Math.floor(Math.min(availW, availH * cv.width / cv.height)) + 'px';
     },
     clickMap(ev) {
       if (!this.view) return;
@@ -120,6 +129,10 @@ createApp({
     },
     fmtK(n) { return n > 9999 ? (n / 1000).toFixed(1) + ' k' : n; },
     // Nom d'une case comme les habitants le lisent (C4, ou x,y dans l'ancien format).
+    plateLabel(id) {
+      const o = this.view && this.view.objects.find(o => o.id === id);
+      return o ? this.cell(o.pos) : id.replace('plaque_', '');
+    },
     cell(p) {
       if (!p) return '—';
       if (!(this.w && this.w.coords === 'lettres')) return p[0] + ',' + p[1];

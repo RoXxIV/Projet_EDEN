@@ -1,6 +1,6 @@
 /* Rendu pixel art procédural d'une vue figée du monde (aucun asset externe). */
 (function () {
-  const T = 32, M = 20;
+  const T = 32, M = 0;   // la carte occupe tout le canevas ; les coordonnées sont dessinées autour, en HTML
   function colName(x) { let s = ''; x += 1; while (x) { const r = (x - 1) % 26; s = String.fromCharCode(65 + r) + s; x = Math.floor((x - 1) / 26); } return s; }
 
   function hash(x, y, s) {
@@ -72,7 +72,6 @@
     ctx.fillStyle = '#8a8c95'; ctx.beginPath(); ctx.arc(x + 16, y + 18, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2f7fc1'; ctx.beginPath(); ctx.arc(x + 16, y + 18, 8, 0, Math.PI * 2); ctx.fill();
     px(ctx, x + 11, y + 15, 5, 2, '#8fd0ff'); px(ctx, x + 17, y + 20, 4, 2, '#8fd0ff');
-    px(ctx, x + 3, y + 2, 3, 16, '#6b4a2b'); px(ctx, x + 26, y + 2, 3, 16, '#6b4a2b'); px(ctx, x + 3, y + 2, 26, 3, '#7c5632');
   }
 
   function garden(ctx, gx, gy) {
@@ -157,6 +156,7 @@
     ctx.font = 'bold 11px Segoe UI, sans-serif';
     const w = ctx.measureText(text).width + 8;
     const x = Math.max(2, Math.min(ctx.canvas.width - w - 2, cx - w / 2));
+    y = Math.max(12, y);
     ctx.fillStyle = bg; ctx.fillRect(x, y - 11, w, 14);
     ctx.fillStyle = fg; ctx.fillText(text, x + 4, y);
   }
@@ -226,15 +226,6 @@
     if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) { ctx.canvas.width = cw; ctx.canvas.height = ch; }
     ctx.imageSmoothingEnabled = false;
     px(ctx, 0, 0, ctx.canvas.width, ctx.canvas.height, '#0b0f11');
-    // Coordonnées à gauche (lignes) et en bas (colonnes) : lettre + numéro (C4) comme les habitants,
-    // ou x,y à partir de 0 pour les mondes à l'ancien format.
-    const letters = v.coords === 'lettres';
-    ctx.font = 'bold 11px Consolas, monospace'; ctx.fillStyle = '#c3cfca';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const bottom = M + H * T;
-    for (let x = 0; x < W; x++) ctx.fillText(letters ? colName(x) : String(x), M + x * T + T / 2, bottom + M / 2);
-    for (let y = 0; y < H; y++) ctx.fillText(String(letters ? y + 1 : y), M / 2, M + y * T + T / 2);
-    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     const open = new Set(v.open);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const c = v.cells[y][x], k = x + ',' + y;

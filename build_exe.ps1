@@ -10,6 +10,7 @@ if (-not (Test-Path .venv)) {
 $root = $PSScriptRoot
 .\.venv\Scripts\pyinstaller --noconfirm --clean --onefile --console --name EDEN `
     --add-data "$root\eden\web;eden\web" `
+    --add-data "$root\eden\modeles;eden\modeles" `
     --distpath build\dist --workpath build\work --specpath build `
     "$root\launcher.py"
 Copy-Item build\dist\EDEN.exe .\EDEN.exe -Force

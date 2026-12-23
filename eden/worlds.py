@@ -4,7 +4,8 @@
       config.json              réglages communs (Ollama, serveur, rythme par défaut)
       mondes/
         <nom>/
-          monde.json           carte, objets, habitants et règles du monde
+          monde.jsonc          carte, objets, habitants et règles du monde (format lisible, commenté ;
+                               voir world_format.py et docs/MONDES.md). Ancien format : monde.json
           reglages.json        réglages propres à ce monde (priment sur config.json ; facultatif)
           eden.db, eden.log    ses parties (chaque partie est une graine), instantanés et journaux
 
@@ -19,14 +20,30 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from . import world_format
 from .scenario import PRESETS, ScenarioError, deep_merge, load_scenario, preset, with_map
 
-WORLD_FILE = "monde.json"
+WORLD_FILE = "monde.json"            # ancien format (le monde « eden », référence V4)
+NEW_WORLD_FILE = world_format.WORLD_FILE  # monde.jsonc
 SETTINGS_FILE = "reglages.json"
 DESCRIPTIONS = {
     "pierres": "Plaques, pierres et arche-grille ; pas de contrôle à 18 h. Noé n'a pas d'eau.",
     "eden": "Scénario de référence V4 : boutons à tenir à 18 h, quatre dalles, sortie par l'arche.",
 }
+
+
+def world_file(path: Path) -> Path | None:
+    """Fichier de définition d'un dossier de monde : monde.jsonc, sinon l'ancien monde.json."""
+    for name in (NEW_WORLD_FILE, WORLD_FILE):
+        if (path / name).exists():
+            return path / name
+    return None
+
+
+def _set_name(text: str, name: str) -> str:
+    """Remplace la valeur de « nom » dans un monde.jsonc sans toucher aux commentaires."""
+    out, n = re.subn(r'("nom"\s*:\s*)"[^"]*"', lambda m: m.group(1) + json.dumps(name, ensure_ascii=False), text, count=1)
+    return out if n else text
 
 
 def worlds_dir(data_dir: Path) -> Path:
@@ -51,17 +68,26 @@ def create_world(data_dir: Path, name: str, template: str) -> Path:
     if dest.exists():
         raise ValueError(f"le monde « {name} » existe déjà")
     src = worlds_dir(data_dir) / template
-    if (src / WORLD_FILE).exists():
-        data = json.loads((src / WORLD_FILE).read_text(encoding="utf-8"))
-        settings = (src / SETTINGS_FILE).read_text(encoding="utf-8") if (src / SETTINGS_FILE).exists() else None
+    src_file = world_file(src) if src.is_dir() else None
+    settings = (src / SETTINGS_FILE).read_text(encoding="utf-8") if src_file and (src / SETTINGS_FILE).exists() else None
+    text = None
+    if src_file and src_file.name == NEW_WORLD_FILE:
+        text = _set_name(src_file.read_text(encoding="utf-8"), name)
+    elif src_file:
+        data = json.loads(src_file.read_text(encoding="utf-8"))
+    elif template in world_format.templates():
+        text = _set_name(world_format.template(template), name)
     elif template in PRESETS:
         data = with_map({**preset(template), "modele": template, "description": DESCRIPTIONS.get(template, "")})
         settings = None
     else:
         raise ValueError(f"modèle inconnu : « {template} »")
-    data["name"] = name
     dest.mkdir(parents=True)
-    write_json(dest / WORLD_FILE, data)
+    if text is not None:
+        (dest / NEW_WORLD_FILE).write_text(text, encoding="utf-8")
+    else:
+        data["name"] = name
+        write_json(dest / WORLD_FILE, data)
     if settings:
         (dest / SETTINGS_FILE).write_text(settings, encoding="utf-8")
     else:
@@ -75,7 +101,7 @@ def ensure_worlds(data_dir: Path, log=print) -> list[str]:
     L'ancienne base eden_data/eden.db (parties du scénario configuré avant) est copiée dans le monde
     correspondant ; l'original n'est pas supprimé."""
     root = worlds_dir(data_dir)
-    if root.exists() and any((p / WORLD_FILE).exists() for p in root.iterdir() if p.is_dir()):
+    if root.exists() and any(world_file(p) for p in root.iterdir() if p.is_dir()):
         return []
     root.mkdir(parents=True, exist_ok=True)
     made = []
@@ -85,7 +111,7 @@ def ensure_worlds(data_dir: Path, log=print) -> list[str]:
     for name in PRESETS:
         dest = create_world(data_dir, name, name)
         old = data_dir / "scenarios" / f"{name}.json"
-        if old.exists():  # règles personnalisées de l'ancienne version
+        if old.exists() and not world_file(dest).name == NEW_WORLD_FILE:  # règles personnalisées de l'ancienne version
             data = with_map({**load_scenario(old), "modele": name, "description": DESCRIPTIONS.get(name, "")})
             data["name"] = name
             write_json(dest / WORLD_FILE, data)
@@ -127,15 +153,15 @@ def list_worlds(data_dir: Path) -> list[dict]:
     if not root.exists():
         return out
     for p in sorted(root.iterdir()):
-        f = p / WORLD_FILE
-        if not p.is_dir() or not f.exists():
+        f = world_file(p) if p.is_dir() else None
+        if not f:
             continue
         info = {"name": p.name, "path": p, "description": "", "parties": 0, "last": None, "error": None}
         try:
-            data = json.loads(f.read_text(encoding="utf-8"))
+            data = world_format.read_jsonc(f) if f.name == NEW_WORLD_FILE else json.loads(f.read_text(encoding="utf-8"))
             info["description"] = data.get("description", "")
         except Exception as e:
-            info["error"] = f"monde.json illisible : {e}"
+            info["error"] = f"{f.name} illisible : {e}"
         db = p / "eden.db"
         if db.exists():
             info["last"] = db.stat().st_mtime
@@ -151,7 +177,13 @@ def list_worlds(data_dir: Path) -> list[dict]:
 
 def load_world(path: Path, base_cfg: dict) -> tuple[dict, dict]:
     """Renvoie (réglages fusionnés, scénario validé) d'un dossier de monde. Lève ScenarioError."""
-    scenario = load_scenario(path / WORLD_FILE)
+    f = world_file(path)
+    if f is None:
+        raise ScenarioError(f"aucun fichier {NEW_WORLD_FILE} dans {path}")
+    if f.name == NEW_WORLD_FILE:
+        scenario = world_format.load(f, path.name)
+    else:
+        scenario = load_scenario(f)
     scenario["name"] = scenario.get("name") or path.name
     cfg = base_cfg
     if (path / SETTINGS_FILE).exists():
@@ -207,10 +239,11 @@ def _create_interactive(data_dir: Path, worlds: list[dict], ask, say) -> Path | 
     if not name:
         say("Nom invalide.")
         return None
-    templates = list(PRESETS) + [w["name"] for w in worlds if w["name"] not in PRESETS]
+    base = list(dict.fromkeys(world_format.templates() + list(PRESETS)))
+    templates = base + [w["name"] for w in worlds if w["name"] not in base]
     say("Partir de :")
     for n, t in enumerate(templates, 1):
-        kind = "modèle" if t in PRESETS else "copie du monde"
+        kind = "modèle" if t in base else "copie du monde"
         say(f"  {n}. {kind} « {t} »")
     raw = ask("Modèle [1] : ").strip() or "1"
     if not raw.isdigit() or not 1 <= int(raw) <= len(templates):
@@ -222,7 +255,7 @@ def _create_interactive(data_dir: Path, worlds: list[dict], ask, say) -> Path | 
         say(f"Impossible : {e}.")
         return None
     say(f"Monde créé : {path}")
-    say(f"  Carte, objets, habitants et règles : {path / WORLD_FILE}")
+    say(f"  Carte, objets, habitants et règles : {world_file(path)}")
     say(f"  Réglages propres (modèle, rythme…) : {path / SETTINGS_FILE}")
     go = ask("Le lancer maintenant ? (sinon modifiez-le puis relancez EDEN) [O/n] ").strip().lower()
     return path if go in ("", "o", "oui", "y") else None

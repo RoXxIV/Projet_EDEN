@@ -60,8 +60,20 @@ def main(argv=None):
     p.add_argument("--csv", type=Path, default=None, help="fichier bilan CSV")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args(argv)
-    path = Path("scenarios") / f"{args.scenario}.json"
-    sc = load_scenario(path if path.exists() else None)
+    from . import world_format
+    from .scenario import PRESETS, apply_map, preset, with_map
+    world = Path(args.scenario)
+    if world.is_dir() or world.suffix == ".jsonc":      # un dossier de monde ou un monde.jsonc
+        f = world / world_format.WORLD_FILE if world.is_dir() else world
+        sc = world_format.load(f, f.parent.name)
+    elif args.scenario in world_format.templates():     # modèle au nouveau format (pierres…)
+        sc = world_format.to_scenario(world_format.read_jsonc(
+            Path(world_format.__file__).parent / "modeles" / f"{args.scenario}.jsonc"), args.scenario)
+    elif args.scenario in PRESETS:
+        sc = apply_map(with_map(preset(args.scenario)))
+    else:
+        path = Path("scenarios") / f"{args.scenario}.json"
+        sc = load_scenario(path if path.exists() else None)
     ctrl = StrategyController() if args.controller == "strategie" else RandomController()
     rows = []
     for i in range(args.runs):

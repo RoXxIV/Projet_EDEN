@@ -28,7 +28,7 @@ Ollama doit être installé. EDEN essaie de le démarrer s'il ne répond pas et 
 ## Interface
 
 - **Bandeau** : monde, jour et heure, prochain contrôle, état des boutons, état de la simulation et modèle utilisé.
-- **Vue du dessus** : le bouton « 📸 Générer la vue » fige le monde à l'instant du clic, en pixel art généré par le code. Le menu permet de voir **ce que perçoit un habitant** (zones inconnues dans le noir, zones mémorisées voilées). Un clic sur un habitant de la carte bascule sur sa perception. Le menu « Actualisation » redessine la vue toute seule (0,5 s, 1 s par défaut, 2 s, 10 s, ou arrêt pour une vue figée). Le choix est mémorisé par le navigateur.
+- **Carte** : le monde vu de dessus, en pixel art généré par le code, redessiné tout seul (menu « Actualisation » : 0,5 s, 1 s par défaut, 2 s ou 10 s). Les coordonnées (lettres en bas, numéros à gauche) sont celles qu'utilisent les habitants. Le menu permet de voir **ce que perçoit un habitant** (zones inconnues dans le noir, zones mémorisées voilées) ; un clic sur un habitant de la carte bascule sur sa perception. La case « Pensées » affiche ou masque les bulles de pensée. L'état propre au monde (plaques, ressources, grille…) est affiché à droite, sous les jalons.
 - **Habitants** : jauges, âge, activité, inventaire, alertes, « réfléchit… » pendant que le modèle décide, et 💭 la dernière **pensée** du personnage.
 - **Pensées** : chaque décision contient une phrase intérieure (`pensee`) que personne d'autre dans le monde n'entend. Elles apparaissent dans le journal (type « pensee »). C'est ce que le personnage *dit* penser, pas le raisonnement interne du modèle.
 - **Chronique** (onglet par défaut) : à minuit et à la fin de chaque monde, un **chroniqueur hors jeu** (le même modèle) relit le journal de la journée et en écrit un résumé de 5 à 8 phrases. Le bouton « Résumer la journée en cours » en demande un immédiatement. Le chroniqueur n'agit pas sur le monde et rien n'est renvoyé aux habitants. Pour le désactiver : `"chronicle": false` dans la section `simulation` de `config.json`.
@@ -50,7 +50,7 @@ Tout se trouve dans `eden_data\`, à côté de l'exe. Ce dossier est créé au p
 | Fichier | Contenu |
 |---|---|
 | `config.json` | réglages communs : modèle Ollama (`qwen3:8b` par défaut), température, contexte, port, rythme (`real_minutes_per_day`, 0 = maximum), pause entre deux appels, dernier monde lancé |
-| `mondes\<nom>\monde.json` | la carte dessinée en texte (`#` mur, `A` arche) et toutes les règles du monde : objets, plaques et pierres, habitants, besoins, durées biologiques, règles optionnelles. Les changements s'appliquent **à la prochaine partie**. Détails dans [MONDES.md](MONDES.md). |
+| `mondes\<nom>\monde.jsonc` | le monde, à modifier à la main (JSON avec commentaires, clés en français) : carte dessinée et sa légende, mécanismes, habitants, temps, corps, sens, règles. Les changements s'appliquent **à la prochaine partie**. Détails dans [MONDES.md](MONDES.md). Le monde « eden » garde l'ancien `monde.json`. |
 | `mondes\<nom>\reglages.json` | réglages propres à ce monde, qui priment sur `config.json` (modèle, rythme, port…) |
 | `mondes\<nom>\eden.db` | la base SQLite du monde : parties, état courant, instantanés, événements, décisions avec leur prompt, statistiques |
 | `mondes\<nom>\eden.log` | le journal console du monde |
@@ -99,7 +99,7 @@ powershell -ExecutionPolicy Bypass -File build_exe.ps1   # reconstruit EDEN.exe 
 ## Écarts par rapport au cahier des charges
 
 - **Stack** : Python (stdlib) et Vue 3 sans build, à la place de TypeScript, Phaser, React et Zod, à la demande de l'utilisateur. Le contrat de décision est validé en Python (`actions.py`) et un schéma JSON est transmis à Ollama.
-- **Pas d'animation en direct**, à la demande de l'utilisateur : une vue figée générée au clic, avec un rafraîchissement automatique en option.
+- **Pas d'animation des personnages** : la carte est redessinée à intervalle régulier (1 s par défaut), sans animation entre deux images.
 - **Monde persistant activé par défaut** (`persistent_world`), avec redémarrage automatique : « jamais de fin ». Avec `false`, tous les vivants sortent ensemble à l'ouverture de l'arche, comme dans le scénario standard du cahier.
 - **Modèle par défaut `qwen3:8b`** au lieu de `qwen3:4b` : avec qwen3:4b, les habitants restaient surtout passifs, alors que qwen3:8b explore, trouve les dalles et parle à travers le mur. Il tient entièrement sur la RTX 2070 (5,6 Go de VRAM) pour environ 1,2 à 1,9 s par décision.
 - **Les noms des habitants sont visibles dès qu'on les voit.** Une voix jamais vue reste une voix inconnue, avec un alias stable (« voix 1 »).
@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File build_exe.ps1   # reconstruit EDEN.exe 
 
 ## Tests
 
-`pytest` : 62 tests. `tests/test_worlds.py` (12 tests) couvre les dossiers de mondes : création des mondes de base, un monde en dossier qui joue exactement comme son modèle, reprise des anciennes parties, création par modèle ou par copie, réglages propres, carte personnalisée, messages d'erreur, menu de lancement. `tests/test_v5.py` (19 tests) couvre le scénario `pierres` (plaques, pierres, grille qui ne se referme pas sur quelqu'un, poids d'une personne, ralentissement, mort de soif de Noé sans le mécanisme, absence d'indice) et les corrections de l'audit (projection d'épuisement et dernier réveil, heure seule déjà passée, tentative puis issue dans le carnet, faits sûrs donnés au souvenir, appel répété en entrant à portée, dix redites pour un seul réveil, négations et quantités distinctes, parole pendant un maintien). `tests/test_acceptance.py` couvre les critères d'acceptation de la section 9 du scénario `eden` :
+`pytest` : 74 tests. `tests/test_world_format.py` couvre le format `monde.jsonc` (commentaires, modèle « pierres », valeurs humaines traduites, erreur de syntaxe avec sa ligne) ; `tests/test_coords.py` la notation C4 et le contournement d'obstacles. `tests/test_worlds.py` (13 tests) couvre les dossiers de mondes : création des mondes de base, un monde en dossier qui joue exactement comme son modèle, reprise des anciennes parties, création par modèle ou par copie, réglages propres, carte personnalisée, messages d'erreur, menu de lancement. `tests/test_v5.py` (19 tests) couvre le scénario `pierres` (plaques, pierres, grille qui ne se referme pas sur quelqu'un, poids d'une personne, ralentissement, mort de soif de Noé sans le mécanisme, absence d'indice) et les corrections de l'audit (projection d'épuisement et dernier réveil, heure seule déjà passée, tentative puis issue dans le carnet, faits sûrs donnés au souvenir, appel répété en entrant à portée, dix redites pour un seul réveil, négations et quantités distinctes, parole pendant un maintien). `tests/test_acceptance.py` couvre les critères d'acceptation de la section 9 du scénario `eden` :
 - mur : 3 coups ne suffisent pas, le 4e n'ouvre que la case frappée, pas de contournement ;
 - audition à travers le mur sans inventaire ni fuite de mémoire ;
 - mort de soif de B en 25 h quelle que soit la latence ;
@@ -136,7 +136,7 @@ Ce sont de petits échantillons : quelques graines, un ou deux jours simulés. C
 - **Contrôle de 18 h, jour 1** : avant la section « URGENT », échec sur les graines 42 et 43 (Lina continue d'explorer, Noé tient une dalle ou lâche à 18 h 00). Après, réussite sur les graines 44 et 45 : chacun rejoint son bouton dès l'alarme et le tient jusqu'à 18 h 05.
 - **Le mur** : sur la graine 44 jouée deux jours, personne ne l'a frappé. Noé, sans eau de son côté, meurt de soif le jour 2 à 8 h 55, et le monde s'éteint.
 
-**Conséquence** : avec les règles du cahier, la plupart des mondes devraient s'éteindre le jour 2 au matin, soit environ 5 minutes réelles par monde. EDEN enchaîne alors des centaines de tentatives par jour réel, et les naissances n'arrivent que si un monde découvre la brèche. C'est un résultat valide de l'expérience. Pour l'assouplir, tout se règle dans le `monde.json` du monde. Par exemple :
+**Conséquence** : avec les règles du cahier, la plupart des mondes devraient s'éteindre le jour 2 au matin, soit environ 5 minutes réelles par monde. EDEN enchaîne alors des centaines de tentatives par jour réel, et les naissances n'arrivent que si un monde découvre la brèche. C'est un résultat valide de l'expérience. Pour l'assouplir, tout se règle dans le fichier du monde (`monde.jsonc`, ou `monde.json` pour « eden »). Par exemple :
 - `"hydration_loss": 1` : 50 h sans eau au lieu de 25 ;
 - `"hearing_radius": 8` : on s'entend de plus loin (6 par défaut, comme la vue) ;
 - `"hits_to_open": 2` : le mur cède plus vite.

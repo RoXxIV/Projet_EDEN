@@ -61,3 +61,15 @@ def test_aucune_coordonnee_x_y_dans_le_prompt_apres_un_trajet():
     user = build_messages(eng, noe)[-1]["content"]
     assert "Arrivé·e en O5" in user
     assert not re.search(r"\b\d{1,2},\d{1,2}\b", user)
+
+
+def test_un_trajet_traverse_l_inconnu_et_contourne_un_obstacle_decouvert():
+    st = _world("pierres")
+    eng = Engine(st)
+    lina = st["agents"]["A"]
+    lina["pos"] = [3, 10]
+    lina["known_cells"] = {k: v for k, v in lina["known_cells"].items() if int(k.split(",")[1]) != 11}
+    lina["known_cells"]["3,12"] = "."
+    # La rangée 12 (y = 11) n'a jamais été vue : le trajet s'y aventure quand même.
+    assert eng._start_move(lina, {"action": "MOVE", "target": "D13"}) is None
+    assert lina["task"]["path"][-1] == [3, 12]

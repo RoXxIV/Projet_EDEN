@@ -62,8 +62,8 @@ L'interface s'ouvre dans le navigateur sur <http://127.0.0.1:8765>. Le moteur n'
 
 - **Démo sans modèle** : `python -m eden --demo`. Un contrôleur de test qui connaît la solution joue à la place du LLM, pour voir le moteur tourner.
 - **Exécutable autonome** : `powershell -ExecutionPolicy Bypass -File build_exe.ps1` construit `EDEN.exe` avec PyInstaller.
-- **Tests** : `pip install -r requirements-dev.txt` puis `pytest` (62 tests).
-- **Plusieurs mondes** : au lancement, EDEN demande quel monde charger ou propose d'en créer un. Chaque monde est un dossier `eden_data/mondes/<nom>/` avec sa carte dessinée en texte, ses règles, ses réglages et ses parties. Voir [docs/MONDES.md](docs/MONDES.md).
+- **Tests** : `pip install -r requirements-dev.txt` puis `pytest` (74 tests).
+- **Plusieurs mondes** : au lancement, EDEN demande quel monde charger ou propose d'en créer un. Chaque monde est un dossier `eden_data/mondes/<nom>/` avec son fichier `monde.jsonc` (carte dessinée, légende, mécanismes, habitants, règles, en français et commenté), ses réglages et ses parties. Voir [docs/MONDES.md](docs/MONDES.md).
 - **Paramètres** : réglages communs dans `eden_data/config.json`, réglages propres à chaque monde dans son `reglages.json`. Voir le [guide d'utilisation](docs/GUIDE.md).
 
 ## Structure

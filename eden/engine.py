@@ -569,7 +569,10 @@ class Engine:
             return False
         return not any(o["kind"] in BLOCKING_KINDS and o["pos"] == [x, y] for o in a["known_objects"].values())
 
-    def astar(self, a: dict, goals: set[tuple[int, int]]) -> list[tuple[int, int]] | None:
+    def astar(self, a: dict, goals: set[tuple[int, int]], optimistic: bool = False) -> list[tuple[int, int]] | None:
+        """Plus court chemin par les cases connues et praticables. optimistic=True : les cases jamais vues
+        sont tentées aussi (plus chères), comme on s'aventure vers l'inconnu ; un obstacle découvert en route
+        fait recalculer un détour."""
         start = tuple(a["pos"])
         if start in goals:
             return []
@@ -595,9 +598,12 @@ class Engine:
                 continue
             for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
                 nb = (cur[0] + dx, cur[1] + dy)
+                step = 1
                 if not self.known_passable(a, *nb):
-                    continue
-                ng = g + 1
+                    if not (optimistic and self.in_bounds(*nb) and key(*nb) not in a["known_cells"]):
+                        continue
+                    step = 2
+                ng = g + step
                 if ng < cost.get(nb, 10 ** 9):
                     cost[nb] = ng
                     came[nb] = cur
@@ -953,6 +959,8 @@ class Engine:
             return f"destination inconnue : « {target} »"
         path = self.astar(a, goals)
         if path is None:
+            path = self.astar(a, goals, optimistic=True)
+        if path is None:
             return f"aucun chemin connu d'ici vers {label} (d'après les cases que tu as vues)"
         if not path:
             x, y = a["pos"]
@@ -1162,12 +1170,17 @@ class Engine:
             nx, ny = t["path"][0]
             if not self.passable(nx, ny):
                 a["known_cells"][key(nx, ny)] = self.terrain(nx, ny)
-                self.tell(a, f"Obstacle en {self.cell_name(nx, ny)} : impossible de passer.", wake=True)
-                new = self.astar(a, {tuple(g) for g in t["goals"]})
+                goals = {tuple(g) for g in t["goals"]}
+                new = self.astar(a, goals)
+                if new is None:
+                    new = self.astar(a, goals, optimistic=True)
                 if new:
+                    # Contournement : on poursuit le trajet par un détour, sans tout redécider.
                     t["path"] = [list(c) for c in new]
+                    self.tell(a, f"Obstacle en {self.cell_name(nx, ny)} : tu le contournes par un autre chemin.")
                 else:
-                    a["task"] = None
+                    self._done(a, f"Obstacle en {self.cell_name(nx, ny)} : aucun détour possible, trajet arrêté.")
+                    a["wake"] = True
                 return
             slow = self.rule("stone_steps_per_cell") if self.held(a["id"], "stone") else 1
             if slow > 1:
@@ -1270,7 +1283,7 @@ class Engine:
         x, y = cell
         if self.is_wall(x, y):
             if self.is_arch(x, y):
-                return self._inspect_object(a, self.s["objects"]["arche"])
+                return self._inspect_object(a, next(o for o in self.s["objects"].values() if o["kind"] == "arch"))
             if self.is_open(x, y):
                 return f"Un passage ouvert dans le mur en {self.cell_name(x, y)}."
             hits = self.s["wall"]["hits"].get(key(x, y), 0)

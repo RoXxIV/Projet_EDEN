@@ -14,23 +14,7 @@
     <template v-if="w">
       <div class="pill">Monde « {{ st.monde }} » · partie n°{{ w.id }}<span v-if="w.parent"> · branche de la partie {{ w.parent.world }}</span></div>
       <div class="clock">Jour {{ w.day }} · {{ w.time }}</div>
-      <template v-if="w.daily_control">
-        <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
-        <div class="pill">Boutons :
-          <span v-for="(on, id) in w.buttons" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('bouton_','') }} {{ on ? '●' : '○' }}</span>
-        </div>
-      </template>
-      <template v-else>
-        <div class="pill">Plaques :
-          <span v-for="(on, id) in w.plates" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('plaque_','') }} {{ on ? '●' : '○' }}</span>
-        </div>
-        <div class="pill">
-          <span v-for="(on, id) in w.resources" :key="id" class="led" :class="{on}">{{ id }} {{ on ? 'ouvert' : 'fermé' }}</span>
-        </div>
-      </template>
       <div class="pill">Habitants : {{ w.population }}</div>
-      <div class="pill" v-if="w.arch_open">Arche ouverte</div>
-      <div class="pill" v-if="w.gate_open">Grille de l'arche levée</div>
     </template>
     <button class="rules-btn" @click="showRules = true">📖 Règles</button>
     <div class="spacer"></div>
@@ -44,17 +28,14 @@
   <main class="grid">
     <section class="card mapcard">
       <div class="card-head">
-        <h2>Vue du dessus</h2>
         <div class="tools">
           <select v-model="perspective" @change="snap()">
             <option value="">Vue omnisciente</option>
             <option v-for="a in livingAgents" :key="a.id" :value="a.id">Perception de {{ a.name }}</option>
           </select>
-          <button class="primary" @click="snap()">📸 Générer la vue</button>
           <label class="chk"><input type="checkbox" v-model="showThoughts"> Pensées</label>
           <label class="chk">Actualisation :
             <select v-model.number="autoView">
-              <option :value="0">arrêt (vue figée)</option>
               <option :value="500">0,5 s</option>
               <option :value="1000">1 s</option>
               <option :value="2000">2 s</option>
@@ -63,13 +44,17 @@
           </label>
         </div>
       </div>
-      <div class="canvas-wrap">
-        <canvas ref="cv" width="712" height="520" @click="clickMap"></canvas>
-        <div class="placeholder" v-if="!view">Cliquez sur « Générer la vue » pour figer le monde à cet instant.</div>
+      <div class="map-frame" ref="frame">
+        <div class="axis-rows"><span v-for="r in mapRows" :key="r">{{ r }}</span></div>
+        <div class="canvas-wrap">
+          <canvas ref="cv" width="672" height="480" @click="clickMap"></canvas>
+          <div class="placeholder" v-if="!view">Chargement de la carte…</div>
+        </div>
+        <div></div>
+        <div class="axis-cols"><span v-for="c in mapCols" :key="c">{{ c }}</span></div>
       </div>
-      <div class="caption" v-if="view">
-        Vue figée au {{ view.clock }} (partie {{ view.world }})<span v-if="view.perspective"> — ce que perçoit {{ view.perspective.name }} :
-        zones sombres inconnues, voilées hors de vue</span>.
+      <div class="caption" v-if="view && view.perspective">
+        Ce que perçoit {{ view.perspective.name }} : zones sombres inconnues, voilées hors de vue.
       </div>
       <div class="controls">
         <button @click="ctl('pause')" v-if="!st.paused">⏸ Pause</button>
@@ -124,6 +109,23 @@
           <li v-if="w.daily_control">Ouverture de l'arche : {{ w.milestones.arch_open || '—' }}</li>
           <li v-else>Première levée de la grille : {{ w.milestones.gate_open || '—' }}</li>
         </ul>
+        <h3>État du monde</h3>
+        <div class="world-state">
+          <template v-if="w.daily_control">
+            <div class="pill" :class="{warn: soonControl}">Prochain contrôle : {{ w.next_control }}</div>
+            <div class="pill">Boutons :
+              <span v-for="(on, id) in w.buttons" :key="id" class="led" :class="{on}" :title="id">{{ id.replace('bouton_','') }} {{ on ? '●' : '○' }}</span>
+            </div>
+          </template>
+          <template v-else>
+            <div class="pill">Plaques :
+              <span v-for="(on, id) in w.plates" :key="id" class="led" :class="{on}" :title="id">{{ plateLabel(id) }} {{ on ? '●' : '○' }}</span>
+            </div>
+            <div class="pill" v-for="(on, id) in w.resources" :key="id">{{ id }} <span class="led" :class="{on}">{{ on ? 'ouvert' : 'fermé' }}</span></div>
+          </template>
+          <div class="pill" v-if="w.arch_open && w.daily_control">Arche ouverte</div>
+          <div class="pill" v-if="!w.daily_control">Grille de l'arche <span class="led" :class="{on: w.gate_open}">{{ w.gate_open ? 'levée' : 'baissée' }}</span></div>
+        </div>
       </div>
     </section>
 

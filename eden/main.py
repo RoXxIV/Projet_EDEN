@@ -22,7 +22,7 @@ from .runner import Runner
 from .scenario import ScenarioError
 from .server import make_server
 from .storage import Store
-from .worlds import choose_world, ensure_worlds, load_world, save_setting, worlds_dir
+from .worlds import choose_world, ensure_worlds, load_world, save_setting, world_file, worlds_dir
 
 
 def _already_running(host: str, port: int) -> dict | None:
@@ -59,7 +59,7 @@ def main(argv=None):
     while True:
         if args.monde:
             world_dir = worlds_dir(data_dir) / args.monde
-            if not (world_dir / "monde.json").exists():
+            if not world_file(world_dir):
                 print(f"Monde introuvable : {args.monde}")
                 time.sleep(5)
                 return 1
@@ -74,7 +74,7 @@ def main(argv=None):
             break
         except ScenarioError as e:
             print(f"\nLe monde « {world_dir.name} » est mal décrit : {e}")
-            print(f"Corrigez {world_dir / 'monde.json'} puis relancez, ou choisissez un autre monde.")
+            print(f"Corrigez {world_file(world_dir) or world_dir} puis relancez, ou choisissez un autre monde.")
             if args.monde:
                 time.sleep(8)
                 return 1

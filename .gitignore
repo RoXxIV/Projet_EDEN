@@ -10,3 +10,4 @@ EDEN.exe
 *.db-shm
 *.log
 archives/
+NOTES_UI.md
