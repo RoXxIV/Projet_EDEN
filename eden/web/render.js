@@ -178,8 +178,9 @@
 
   // Bulle au-dessus de l'habitant, ou en dessous s'il est trop près du haut ;
   // décalée si elle chevauche une bulle déjà posée.
-  function bubble(ctx, text, cx, agentTop, placed) {
-    ctx.font = '11px Segoe UI, sans-serif';
+  // thought = true : bulle de pensée (nuage violet, texte en italique, petits ronds au lieu de la pointe).
+  function bubble(ctx, text, cx, agentTop, placed, thought) {
+    ctx.font = (thought ? 'italic ' : '') + '11px Segoe UI, sans-serif';
     const lines = wrapText(ctx, text, 210, 3);
     const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 12, h = lines.length * 13 + 6;
     const CW = ctx.canvas.width, CH = ctx.canvas.height;
@@ -191,14 +192,29 @@
     if (!below && y < 2) { below = true; y = agentTop + T + 8; for (let n = 0; n < 12 && hit(y); n++) y += 8; }
     y = Math.max(2, Math.min(CH - h - 2, y));
     placed.push({ x, y, w, h });
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 2, y + 2, w, h);
-    ctx.fillStyle = '#fffbe8'; ctx.fillRect(x, y, w, h);
-    ctx.beginPath();
     const px0 = Math.max(x + 6, Math.min(x + w - 6, cx));
-    if (below) { ctx.moveTo(px0 - 5, y); ctx.lineTo(px0 + 5, y); ctx.lineTo(cx, agentTop + T + 1); }
-    else { ctx.moveTo(px0 - 5, y + h); ctx.lineTo(px0 + 5, y + h); ctx.lineTo(cx, agentTop - 1); }
-    ctx.fill();
-    ctx.fillStyle = '#222';
+    if (thought) {
+      const round = (rx, ry, rw, rh, r) => { ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, r); ctx.fill(); };
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; round(x + 2, y + 2, w, h, 9);
+      ctx.fillStyle = '#e9dcff'; round(x, y, w, h, 9);
+      ctx.strokeStyle = '#8a63d2'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.roundRect(x + .5, y + .5, w - 1, h - 1, 9); ctx.stroke(); ctx.setLineDash([]);
+      // Petits ronds de plus en plus petits vers l'habitant.
+      const ty = below ? y : y + h, dir = below ? -1 : 1, base = below ? agentTop + T : agentTop;
+      [[4, .3], [3, .6], [2, .85]].forEach(([r, f]) => {
+        ctx.beginPath(); ctx.arc(px0 + (cx - px0) * f, ty + (base - ty) * f + dir * 0, r, 0, 7);
+        ctx.fillStyle = '#e9dcff'; ctx.fill(); ctx.strokeStyle = '#8a63d2'; ctx.lineWidth = 1; ctx.stroke();
+      });
+      ctx.fillStyle = '#3b2370';
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 2, y + 2, w, h);
+      ctx.fillStyle = '#fffbe8'; ctx.fillRect(x, y, w, h);
+      ctx.beginPath();
+      if (below) { ctx.moveTo(px0 - 5, y); ctx.lineTo(px0 + 5, y); ctx.lineTo(cx, agentTop + T + 1); }
+      else { ctx.moveTo(px0 - 5, y + h); ctx.lineTo(px0 + 5, y + h); ctx.lineTo(cx, agentTop - 1); }
+      ctx.fill();
+      ctx.fillStyle = '#222';
+    }
     lines.forEach((l, i) => ctx.fillText(l, x + 6, y + 14 + i * 13));
   }
 
@@ -273,6 +289,10 @@
     Object.values(latest).forEach(s => {
       const a = agents.find(x => x.id === s.agent);
       if (a) bubble(ctx, a.name + ' : ' + s.text, M + a.pos[0] * T + 16, M + a.pos[1] * T, placed);
+    });
+    if (v.showThoughts !== false) (v.thoughts || []).forEach(t => {
+      const a = agents.find(x => x.id === t.agent);
+      if (a) bubble(ctx, a.name + ' pense : ' + t.text, M + a.pos[0] * T + 16, M + a.pos[1] * T, placed, true);
     });
   }
 

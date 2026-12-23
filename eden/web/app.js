@@ -11,6 +11,7 @@ createApp({
   data() {
     return {
       st: {}, view: null, perspective: '', autoView: Number(localStorage.getItem('eden.autoView') ?? 1000),
+      showThoughts: localStorage.getItem('eden.showThoughts') !== '0',
       selected: null, agent: null,
       events: [], lastId: 0, worldShown: null, fAgent: '', fType: '', hideMinor: true,
       tab: 'chronique', tabs: [
@@ -23,6 +24,7 @@ createApp({
   },
   watch: {
     autoView(v) { localStorage.setItem('eden.autoView', String(v)); },
+    showThoughts(v) { localStorage.setItem('eden.showThoughts', v ? '1' : '0'); this.redraw(); },
   },
   computed: {
     w() { return this.st.world; },
@@ -69,7 +71,12 @@ createApp({
       const v = await this.api('/api/view' + (this.perspective ? '?agent=' + this.perspective : ''));
       if (!v) return;
       this.view = v;
-      EdenRender.draw(this.$refs.cv.getContext('2d'), v);
+      this.redraw();
+    },
+    redraw() {
+      if (!this.view) return;
+      this.view.showThoughts = this.showThoughts;
+      EdenRender.draw(this.$refs.cv.getContext('2d'), this.view);
       this.fitMap();
     },
     // La carte tient dans la hauteur de la fenêtre (sans défilement) ; ce qui est en dessous peut défiler.

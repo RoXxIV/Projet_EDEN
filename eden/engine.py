@@ -782,6 +782,7 @@ class Engine:
             self._act(a, d)
         if d.get("pensee"):
             a["last_thought"] = d["pensee"]
+            a["last_thought_step"] = self.s["step"]
             self.ev("pensee", f"{a['name']} pense : « {d['pensee']} »", a["id"])
             self.remember(a, f"Je pense : {d['pensee']}")
         if d.get("memo"):
