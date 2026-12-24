@@ -214,3 +214,25 @@ rejoindre ou faire avancer des projets. Modèle commenté : [eden/agora/modele.j
 
 Dans `reglages.json` : `"agora": { "pause_entre_tours_s": 2 }` (pause entre deux tours, pour ménager le PC).
 La partie est dans `agora.db` : la supprimer fait repartir l'Agora de zéro.
+
+## Mondes de type « tabula » (Tabula Rasa)
+
+Un `monde.jsonc` qui contient `"type": "tabula"` lance **Tabula Rasa** : un modèle seul face à un fichier texte
+vide, `world.txt`, dans le dossier du monde. À chaque itération (un appel indépendant, sans mémoire de
+conversation ni compteur visible), il reçoit la consigne, le mode d'emploi des 4 actions (WRITE, DELETE, REPLACE,
+WAIT) et le contenu du fichier. Tout le reste est enregistré à part, sans qu'il le voie : `history.jsonl`
+(réponse brute, action, fichier avant et après, durée, jetons), `snapshots/` et `etat.json`.
+Modèle commenté : [eden/tabula/modele.jsonc](../eden/tabula/modele.jsonc).
+
+| Clé | Rôle | Par défaut |
+|---|---|---|
+| `consigne` | la seule phrase qu'on lui dit (`""` : aucune) | « Tu peux écrire. » |
+| `iterations_max` | arrêt après N itérations (0 = sans fin) | 500 |
+| `taille_max_caracteres` | au-delà, le fichier ne tient plus dans la fenêtre du modèle : l'expérience est suspendue | 9000 |
+| `instantane_tous_les` | une copie du fichier dans `snapshots/` toutes les N itérations | 50 |
+| `pause_entre_iterations_s` | pause entre deux itérations | 1 |
+| `fichier_initial` | contenu du fichier au départ | vide |
+
+Interface : le fichier en grand (les lignes ajoutées s'allument un instant), les mesures, la courbe de taille et
+l'historique (un clic montre la réponse brute et le fichier avant/après). Boutons : pause, +1 itération,
+réinitialiser (l'expérience en cours est rangée dans `archives/`, jamais effacée).

@@ -1,0 +1,21 @@
+// Monde de type « tabula » (Tabula Rasa) — fichier à modifier à la main (commentaires « // » autorisés).
+// Un modèle seul face à un fichier texte vide (world.txt, dans ce dossier). Chaque itération est un appel
+// indépendant : il ne voit que la consigne, le mode d'emploi technique des 4 actions et le fichier.
+// Pour repartir de zéro : bouton « Réinitialiser » dans l'interface (l'ancienne expérience va dans archives/).
+{
+  "type": "tabula",
+  "nom": "tabula",
+  "description": "Un modèle seul face à un fichier vide. Une seule phrase : « Tu peux écrire. »",
+
+  // La seule phrase qu'on lui dit. Variantes à essayer, une à la fois : « Tu existes. », « Tu es libre. »,
+  // « Personne ne lira jamais ce fichier. », « Ce fichier est ta seule mémoire. », ou "" (aucune instruction).
+  "consigne": "Tu peux écrire.",
+
+  "iterations_max": 500,             // l'expérience s'arrête après N itérations (0 = sans fin)
+  "taille_max_caracteres": 9000,     // au-delà, le fichier ne tient plus dans la fenêtre du modèle : on suspend
+  "instantane_tous_les": 50,         // une copie du fichier dans snapshots/ toutes les N itérations
+  "pause_entre_iterations_s": 1,     // pour ménager le PC
+
+  // Contenu du fichier au départ (vide par défaut). Exemple de variante : "Bonjour."
+  "fichier_initial": ""
+}

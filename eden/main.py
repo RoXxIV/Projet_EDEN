@@ -24,6 +24,8 @@ from .server import make_server
 from .storage import Store
 from .agora.app import run as run_agora
 from .agora.world import is_agora
+from .tabula.app import run as run_tabula
+from .tabula.core import is_tabula
 from .worlds import choose_world, ensure_worlds, load_world, save_setting, world_file, worlds_dir
 
 
@@ -78,6 +80,11 @@ def main(argv=None):
                 base_cfg["last_world"] = world_dir.name
                 save_config(data_dir, base_cfg)
                 return run_agora(world_dir, wf, base_cfg, resource_dir(), args)
+            if wf and wf.suffix == ".jsonc" and is_tabula(wf):
+                # Monde de type « tabula » : un modèle seul face à un fichier texte (voir eden/tabula/).
+                base_cfg["last_world"] = world_dir.name
+                save_config(data_dir, base_cfg)
+                return run_tabula(world_dir, wf, base_cfg, resource_dir(), args)
             cfg, scenario = load_world(world_dir, base_cfg)
             break
         except ScenarioError as e:

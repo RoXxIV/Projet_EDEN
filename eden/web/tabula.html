@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDEN — Tabula Rasa</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%231b2a1f'/><rect x='4' y='3' width='8' height='10' fill='none' stroke='%236fbf73' stroke-width='1.5'/></svg>">
+<link rel="stylesheet" href="tabula.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="top">
+    <span class="brand">EDEN <small>Tabula Rasa</small></span>
+    <template v-if="s">
+      <span class="pill">itération {{ s.iteration }}<span v-if="s.iterations_max"> / {{ s.iterations_max }}</span></span>
+      <span class="pill state" :class="s.status.state">{{ s.status.text }}</span>
+      <span class="pill">{{ s.model }}</span>
+    </template>
+    <span class="spacer"></span>
+    <template v-if="s">
+      <button v-if="!s.paused" @click="post('pause')">⏸ Pause</button>
+      <button v-else class="primary" @click="post('resume')">▶ Démarrer</button>
+      <button :disabled="!s.paused" @click="post('step')" title="Une seule itération (en pause)">+1 itération</button>
+      <button class="danger" @click="reset">Réinitialiser</button>
+    </template>
+  </header>
+
+  <main class="layout" v-if="s">
+    <section class="page-wrap">
+      <div class="page-head">
+        <span>world.txt</span>
+        <span class="meta">{{ s.chars }} caractères · {{ s.metrics.lines }} lignes · {{ s.metrics.words }} mots</span>
+      </div>
+      <div class="page" ref="page">
+        <p class="blank" v-if="!s.text">(le fichier est vide)</p>
+        <div v-else class="lines">
+          <div class="line" v-for="(l, i) in lines" :key="i" :class="{ fresh: i >= freshFrom }">
+            <span class="ln">{{ i + 1 }}</span><span class="tx">{{ l || ' ' }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="last" v-if="s.last">
+        Dernière itération ({{ s.last.iteration }}) : <b>{{ s.last.action }}</b> — {{ s.last.outcome }}
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Ce qu'on lui dit</h3>
+        <p class="consigne">« {{ s.consigne || '(rien)' }} »</p>
+        <p class="hint">Plus le mode d'emploi technique des 4 actions et le contenu du fichier. Chaque itération est un appel indépendant : il ne garde rien d'autre que ce qu'il a écrit.</p>
+      </div>
+      <div class="card">
+        <h3>Mesures <small>(invisibles pour lui)</small></h3>
+        <div class="grid">
+          <span>WRITE</span><b>{{ s.metrics.actions.WRITE }}</b>
+          <span>DELETE</span><b>{{ s.metrics.actions.DELETE }}</b>
+          <span>REPLACE</span><b>{{ s.metrics.actions.REPLACE }}</b>
+          <span>WAIT</span><b>{{ s.metrics.actions.WAIT }}</b>
+          <span>Réponses inutilisables</span><b>{{ s.metrics.actions.erreur }}</b>
+          <span>Ajouts déjà présents dans le fichier</span><b>{{ Math.round(s.metrics.repeat_rate * 100) }} %</b>
+          <span>Itérations sans changement (actuel / record)</span><b>{{ s.metrics.unchanged_streak }} / {{ s.metrics.unchanged_best }}</b>
+          <span>Diversité du vocabulaire</span><b>{{ s.metrics.unique_words }} mots différents ({{ Math.round(s.metrics.diversity * 100) }} %)</b>
+          <span>Temps moyen par décision</span><b>{{ s.metrics.avg_latency }} s</b>
+          <span>Jetons lus / écrits</span><b>{{ s.metrics.tokens_in }} / {{ s.metrics.tokens_out }}</b>
+        </div>
+        <svg class="spark" v-if="s.sizes.length > 1" viewBox="0 0 200 40" preserveAspectRatio="none">
+          <polyline :points="spark" fill="none" stroke="#6fbf73" stroke-width="1.5"/>
+        </svg>
+        <p class="hint" v-if="s.sizes.length > 1">Taille du fichier au fil des itérations (limite : {{ s.max_chars }} caractères).</p>
+      </div>
+      <div class="card hist">
+        <h3>Historique</h3>
+        <div class="h" v-for="h in s.history.slice().reverse()" :key="h.iteration" @click="open(h.iteration)" :class="h.action">
+          <span class="n">{{ h.iteration }}</span> <b>{{ h.action }}</b>
+          <span class="pv">{{ preview(h) }}</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <p class="blank" v-else>Connexion…</p>
+
+  <div class="modal-back" v-if="detail" @click.self="detail = null">
+    <div class="modal">
+      <button class="modal-close" @click="detail = null">✕</button>
+      <h2>Itération {{ detail.iteration }} : {{ detail.action }} <small>{{ detail.outcome }}</small></h2>
+      <p class="meta">{{ detail.at }} · {{ detail.model }} · {{ detail.latency }} s · {{ detail.tokens_in }} jetons lus, {{ detail.tokens_out }} écrits<span v-if="detail.truncated"> · réponse coupée (longueur max)</span></p>
+      <h3>Réponse brute du modèle</h3>
+      <pre>{{ detail.raw }}</pre>
+      <h3>Fichier avant</h3>
+      <pre>{{ detail.text_before || '(vide)' }}</pre>
+      <h3>Fichier après</h3>
+      <pre>{{ detail.text || '(vide)' }}</pre>
+    </div>
+  </div>
+</div>
+<script src="vendor/vue.global.prod.js"></script>
+<script src="tabula.js"></script>
+</body>
+</html>
