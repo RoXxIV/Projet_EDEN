@@ -32,6 +32,14 @@ class Tabula(threading.Thread):
         self.step_once = threading.Event()
         self.status = {"state": "demarrage", "text": "Démarrage…"}
         self.load()
+        if self.state["iteration"] and self.state.get("consigne") != self.defn["consigne"]:
+            # consigne changée dans monde.jsonc : on ne mélange pas deux expériences
+            old = self.state.get("consigne")
+            stamp = self._archive()
+            self.load()
+            self.save(None)
+            self.log(f"Consigne changée (« {old} » → « {self.defn['consigne']} ») : "
+                     f"l'ancienne expérience est rangée dans archives/{stamp}, le fichier repart de zéro.")
 
     # --- fichiers
     def load(self):
@@ -64,15 +72,20 @@ class Tabula(threading.Thread):
             snap.mkdir(exist_ok=True)
             (snap / f"iteration_{self.state['iteration']:05d}.txt").write_text(self.text, encoding="utf-8")
 
+    def _archive(self) -> str:
+        """Range l'expérience en cours dans archives/<horodatage>/ (rien n'est effacé)."""
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        dest = self.dir / "archives" / stamp
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in (TEXT, STATE, HISTORY, "snapshots"):
+            if (self.dir / name).exists():
+                shutil.move(str(self.dir / name), str(dest / name))
+        return stamp
+
     def reset(self):
         """Réinitialiser : l'expérience en cours est rangée dans archives/, le fichier repart vide."""
         with self.lock:
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            dest = self.dir / "archives" / stamp
-            dest.mkdir(parents=True, exist_ok=True)
-            for name in (TEXT, STATE, HISTORY, "snapshots"):
-                if (self.dir / name).exists():
-                    shutil.move(str(self.dir / name), str(dest / name))
+            stamp = self._archive()
             paused = self.state.get("paused", False)
             self.load()
             self.state["paused"] = paused

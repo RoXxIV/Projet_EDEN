@@ -77,3 +77,18 @@ def test_suspendu_quand_le_fichier_deborde(tmp_path):
     t = Tabula(tmp_path, d, DEFAULT_CONFIG, log=lambda m: None, client=FakeClient([]))
     t.text = "x" * 11
     assert "Suspendu" in t.blocked()
+
+
+def test_une_consigne_changee_range_l_ancienne_experience(tmp_path):
+    shutil.copy(MODELE, tmp_path / "monde.jsonc")
+    d = load_definition(tmp_path / "monde.jsonc")
+    t = Tabula(tmp_path, d, DEFAULT_CONFIG, log=lambda m: None,
+               client=FakeClient([json.dumps({"action": "WRITE", "content": "Avant."})]))
+    t.iterate()
+    t2 = Tabula(tmp_path, {**d, "consigne": "Solitude"}, DEFAULT_CONFIG, log=lambda m: None, client=FakeClient([]))
+    assert t2.state["iteration"] == 0 and t2.text == "" and t2.state["consigne"] == "Solitude"
+    assert (tmp_path / "etat.json").exists()
+    arch = list((tmp_path / "archives").iterdir())
+    assert len(arch) == 1 and (arch[0] / "world.txt").read_text(encoding="utf-8") == "Avant."
+    t3 = Tabula(tmp_path, {**d, "consigne": "Solitude"}, DEFAULT_CONFIG, log=lambda m: None, client=FakeClient([]))
+    assert len(list((tmp_path / "archives").iterdir())) == 1                       # même consigne : on reprend
