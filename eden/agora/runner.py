@@ -68,7 +68,7 @@ class AgoraRunner(threading.Thread):
         if state is None:
             state = new_state(defn)
             store.commit(state, [{"round": 0, "t": "ronde 1", "type": "monde", "agent": None,
-                                  "text": f"L'Agora ouvre ses portes. Point de départ commun : {defn['objectif']}",
+                                  "text": f"L'Agora ouvre ses portes. On leur dit : « {defn['objectif']} »",
                                   "data": None}])
         self.world = Agora(state, defn)
         self.lock = threading.Lock()

@@ -205,7 +205,7 @@ rejoindre ou faire avancer des projets. Modèle commenté : [eden/agora/modele.j
 
 | Clé | Rôle | Par défaut |
 |---|---|---|
-| `objectif` | point de départ commun, dit à chaque habitant | faire connaissance, choisir un nom et une première règle |
+| `objectif` | la seule phrase dite aux habitants (en plus du mode d'emploi technique des actions) | « Vous pouvez parler. » |
 | `habitants` | liste de `{ "nom", "caractere" }` (à l'écran : la première moitié à gauche, l'autre à droite) | — |
 | `memoire_tous_les_tours` | toutes les N actions d'un habitant, son vécu devient un souvenir court | 8 |
 | `souvenirs_dans_la_fiche` | souvenirs relus à chaque tour | 4 |

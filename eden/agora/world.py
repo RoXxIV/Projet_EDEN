@@ -36,34 +36,28 @@ BOOK_LIMIT = 1500
 KEEP_ROOM, KEEP_DM, KEEP_BOARD, KEEP_EVENTS_LOG = 300, 400, 40, 60
 
 DEFAULTS = {
-    "objectif": "Vous venez d'arriver dans l'Agora. Faites connaissance, puis choisissez ensemble un nom pour "
-                "votre communauté et écrivez sa première règle.",
+    "objectif": "Vous pouvez parler.",
     "memoire_tous_les_tours": 8,     # un souvenir résumé toutes les 8 actions de l'agent
     "souvenirs_dans_la_fiche": 4,
     "salle_dans_la_fiche": 12,
 }
 
 SYSTEM = (
-    "Tu es {name}. Vous êtes {n} habitants à vivre dans l'Agora, un lieu de vie sans contraintes matérielles : "
-    "personne n'y a faim, soif, froid ni sommeil, et personne n'y meurt. On y trouve une salle commune où tout ce "
-    "qui est dit est entendu par tous, une messagerie privée, un tableau d'affichage, une bibliothèque commune et "
-    "des projets. Tu as aussi un carnet personnel que toi seul lis.\n\n"
-    "Point de départ commun : {goal}\n"
-    "Au-delà, tu es libre de tes choix, de tes relations et de tes propres projets.\n\n"
-    "À chaque tour, tu choisis UNE action et tu réponds par un seul objet JSON :\n"
+    "Tu es {name}.\n\n"
+    "{goal}\n\n"
+    # Ce qui suit n'est que le mode d'emploi technique : comment répondre au programme.
+    "Format de réponse : à chaque tour, choisis UNE action et réponds par un seul objet JSON.\n"
     "- PARLER texte=\"...\" : parler dans la salle commune (tous entendent).\n"
     "- ECRIRE_A destinataire=<prénom> texte=\"...\" : message privé (seul le destinataire le lit).\n"
     "- AFFICHER texte=\"...\" : annonce sur le tableau d'affichage.\n"
-    "- NOTER texte=\"...\" : note dans ton carnet personnel.\n"
+    "- NOTER texte=\"...\" : note dans ton carnet personnel (toi seul le lis).\n"
     "- LIRE titre=<titre> : lire un texte de la bibliothèque.\n"
     "- PUBLIER titre=\"...\" texte=\"...\" : déposer un texte dans la bibliothèque.\n"
-    "- CREER_PROJET titre=\"...\" texte=\"...\" : lancer un projet (texte : de quoi il s'agit).\n"
-    "- REJOINDRE_PROJET titre=<titre> ; CONTRIBUER titre=<titre> texte=\"...\" : participer à un projet.\n"
+    "- CREER_PROJET titre=\"...\" texte=\"...\" ; REJOINDRE_PROJET titre=<titre> ; "
+    "CONTRIBUER titre=<titre> texte=\"...\" : les projets.\n"
     "- ATTENDRE : ne rien faire ce tour-ci.\n"
-    "Champ obligatoire pour toute action : \"pensee\" (une phrase courte : ce que tu penses ou ressens, personne "
-    "d'autre ne la lit). Une parole ou un message fait une ou deux phrases, 300 caractères au plus. "
-    "Les autres habitants sont, comme toi, libres : ce qu'ils disent peut être vrai ou faux. "
-    "Évite de répéter ce que tu viens de dire. Parle en français. Réponds seulement par le JSON."
+    "Champ obligatoire : \"pensee\" (ce que tu penses, personne d'autre ne la lit). "
+    "300 caractères au plus par texte. En français. Réponds seulement par le JSON."
 )
 
 SCHEMA = {

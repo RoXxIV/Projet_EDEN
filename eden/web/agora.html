@@ -19,7 +19,7 @@
     <button v-if="s && !s.paused" @click="post('pause')">⏸ Pause</button>
     <button v-if="s && s.paused" class="primary" @click="post('resume')">▶ Reprendre</button>
   </header>
-  <div class="goal" v-if="s"><b>Point de départ commun :</b> {{ s.goal }}</div>
+  <div class="goal" v-if="s"><b>Ce qu'on leur dit :</b> « {{ s.goal }} »</div>
 
   <main class="layout" v-if="s">
     <section class="side">
@@ -88,7 +88,7 @@
           <li>{{ s.agents.length }} habitants vivent ensemble. Personne n'a faim, soif ni sommeil, et personne ne meurt.</li>
           <li>Ils jouent <b>chacun leur tour</b> : un habitant choisit une action, elle se fait tout de suite, puis c'est au suivant, qui a donc vu ce qui vient de se passer. L'ordre tourne à chaque ronde.</li>
           <li>Ils peuvent parler dans la <b>salle commune</b> (tout le monde entend), écrire un <b>message privé</b>, afficher une annonce sur le <b>tableau</b>, écrire dans leur <b>carnet</b> (privé), lire ou publier un texte dans la <b>bibliothèque</b>, lancer, rejoindre ou faire avancer un <b>projet</b>, ou attendre.</li>
-          <li>Seul leur point de départ commun leur est donné (en haut de la page). Rien ne leur est dit sur l'amitié, l'amour, les conflits ou l'art.</li>
+          <li>On leur dit seulement la phrase affichée en haut de la page, plus le mode d'emploi technique des actions. Rien d'autre : ni où ils sont, ni quoi faire, ni comment se comporter.</li>
           <li>Mémoire : toutes les {{ memEvery }} actions d'un habitant, ce qu'il a vécu devient un court souvenir, qu'il garde.</li>
           <li>Fermer la fenêtre arrête l'Agora ; la relancer reprend au même tour.</li>
         </ul>

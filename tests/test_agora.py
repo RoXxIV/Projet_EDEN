@@ -17,7 +17,7 @@ def _world():
 def test_le_modele_charge_six_habitants():
     w, d = _world()
     assert [h["nom"] for h in d["habitants"]] == ["Inès", "Malik", "Jeanne", "Théo", "Yasmine", "Paul"]
-    assert "Faites connaissance" in w.system_prompt("a1")
+    assert "Vous pouvez parler." in w.system_prompt("a1") and "Agora" not in w.system_prompt("a1")
 
 
 def test_la_parole_est_entendue_par_tous_et_marquee_nouvelle():

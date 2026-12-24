@@ -7,8 +7,8 @@
   "nom": "agora",
   "description": "Six agents, une salle commune et des projets. Aucun besoin physique : seulement la vie sociale.",
 
-  // Point de départ commun, dit à chaque habitant. Au-delà, ils sont libres.
-  "objectif": "Vous venez d'arriver dans l'Agora. Faites connaissance, puis choisissez ensemble un nom pour votre communauté et écrivez sa première règle.",
+  // La seule chose qu'on leur dit (en plus du mode d'emploi technique pour répondre au programme).
+  "objectif": "Vous pouvez parler.",
 
   // Les habitants : un prénom et quelques mots de caractère (rien sur l'amitié, l'amour, les conflits ou l'art).
   // À l'écran : les trois premiers à gauche, les trois suivants à droite.
